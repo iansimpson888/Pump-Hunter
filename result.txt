@@ -1,0 +1,88 @@
+run at 2026-12-26T15:36:11.748305+00:00
+manifest.json 200 6428 bytes 0.3 s; last-modified Sat, 26 Dec 2026 15:14:13 GMT ; cors None
+{
+ "genere_le": "2026-12-26T15:14:13.895Z",
+ "reference": "2026-12-26",
+ "fichiers": [
+  {
+   "nom": "uk-daily.csv",
+   "lignes": 111,
+   "octets": 4235,
+   "du": "2026-09-07",
+   "au": "2026-12-26"
+  },
+  {
+   "nom": "towns-daily.csv",
+   "lignes": 81023,
+   "octets": 5448366,
+   "du": "2026-09-07",
+   "au": "2026-12-26"
+  },
+  {
+   "nom": "stations.csv",
+   "lignes": 8177,
+   "octets": 3344093
+  },
+  {
+   "nom": "stations-changes.csv",
+   "lignes": 206,
+   "octets": 40846,
+   "du": "2026-09-07",
+   "au": "2026-12-26"
+  },
+  {
+   "nom": "history-2026-09.csv.gz",
+   "lignes": 631357,
+   "octets": 3208933,
+   "du": "2026-09-07",
+   "au": "2026-09-30"
+  },
+  {
+   "nom": "history-2026-10.csv.gz",
+   "lignes": 821681,
+   "octets": 3132061,
+   "du": "2026-10-01",
+   "au": "2026-10-31"
+  },
+  {
+   "nom": "history-2026-11.csv.gz",
+   "lignes": 796646,
+   "octets": 3827346,
+   "du": "2026-11-01",
+   "au": "2026-11-30"
+  },
+  {
+   "nom": "history-2026-12.csv.gz",
+   "lignes": 691966,
+   "octets": 3179366,
+   "du": "2026-12-01",
+   "au": "2026-12-26"
+  }
+ ],
+ "colonnes": {
+  "uk-daily.csv": [
+   [
+    "date",
+    "Day of observation, YYYY-MM-DD."
+   ],
+   [
+    "unleaded_avg_ppl",
+    "Average unleaded (E10) price, pence per litre, one decimal."
+   ],
+   [
+    "unleaded_stations",
+    "Number of stations behind that average."
+   ],
+   [
+    "diesel_avg_ppl",
+    "Average diesel (B7) price, pence per litre, one decimal."
+   ],
+   [
+    "diesel_stations",
+    "Number of stations behind t
+stations.csv 200 3344093 bytes 0.9 s; last-modified Sat, 26 Dec 2026 15:14:10 GMT ; cors None
+stations 8177 with hours 7719
+history-2026-12.csv.gz 200 3179366 bytes 0.9 s; last-modified Sat, 26 Dec 2026 00:15:07 GMT ; cors None
+newest price change 2026-12-26T00:00:06.000Z
+latest day per price [('2026-12-26', 26626), ('2026-12-17', 5), ('2026-12-18', 4), ('2026-12-11', 4)]
+fuels Counter({'B7_STANDARD': 8084, 'E10': 7965, 'E5': 6297, 'B7_PREMIUM': 4201, 'B10': 61, 'HVO': 56})
