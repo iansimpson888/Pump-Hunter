@@ -1,0 +1,51 @@
+# One-off check: can GitHub fetch the open price files? Runs only on the price-test branch.
+name: Price fetch test
+on:
+  push:
+    branches: [price-test]
+    paths: ['.github/workflows/price-test.yml']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and summarise
+        run: |
+          python3 - <<'PY' > result.txt 2>&1
+          import urllib.request, gzip, csv, io, datetime, collections, time
+          U = 'https://fuelpricetoday.co.uk/data/'
+          def get(n):
+              t = time.time()
+              r = urllib.request.urlopen(urllib.request.Request(U + n, headers={'User-Agent': 'PumpHunter personal app (github.com/iansimpson888/Pump-Hunter)'}), timeout=60)
+              b = r.read()
+              print(n, r.status, len(b), 'bytes', round(time.time() - t, 1), 's; last-modified', r.headers.get('last-modified'), '; cors', r.headers.get('access-control-allow-origin'))
+              return b
+          now = datetime.datetime.now(datetime.timezone.utc)
+          print('run at', now.isoformat())
+          try:
+              print(get('manifest.json')[:1500].decode())
+              s = list(csv.DictReader(io.StringIO(get('stations.csv').decode('utf-8-sig'))))
+              print('stations', len(s), 'with hours', sum(bool(x['opening_hours']) for x in s))
+              h = csv.DictReader(io.StringIO(gzip.decompress(get(f'history-{now:%Y-%m}.csv.gz')).decode('utf-8-sig')))
+              last = {}
+              newest = ''
+              for x in h:
+                  last[(x['node_id'], x['fuel'])] = (x['date'], x['price_ppl'])
+                  newest = max(newest, x['price_last_updated'])
+              print('newest price change', newest)
+              print('latest day per price', collections.Counter(v[0] for v in last.values()).most_common(4))
+              print('fuels', collections.Counter(k[1] for k in last))
+          except Exception as e:
+              print('FAILED', type(e).__name__, e)
+          PY
+          cat result.txt
+      - name: Save the result on this branch
+        run: |
+          git config user.name "price-test"
+          git config user.email "actions@users.noreply.github.com"
+          git add result.txt
+          git commit -m "Price fetch test result"
+          git push
