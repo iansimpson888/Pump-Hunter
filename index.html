@@ -76,7 +76,9 @@ ol{padding-left:22px}ol li{margin:8px 0}a{color:var(--link)}
   <label class="check"><input type="checkbox" id="costco"> I have a Costco membership</label>
   <h2>Saved places</h2><ul class="list" id="place-list"></ul>
   <h2>Saved routes</h2><ul class="list" id="route-list"></ul>
-  <p class="dim small">Pump Hunter version 2</p>
+  <h2>About</h2>
+  <p>Pump Hunter <b id="ver"></b></p>
+  <button id="upd">Check for updates</button> <p id="upd-msg" role="status"></p>
 </section>
 <section id="v-prices" hidden>
   <h2>Load the latest prices</h2>
@@ -88,6 +90,6 @@ ol{padding-left:22px}ol li{margin:8px 0}a{color:var(--link)}
 </section>
 <div id="msg" role="status"></div><section id="out"></section>
 </main>
-<nav class="tabs"><button data-t="near">Near</button><button data-t="route">Route</button><button data-t="van">Van</button><button data-t="prices">Prices</button></nav>
+<nav class="tabs"><button data-t="near">Near</button><button data-t="route">Route</button><button data-t="van">Settings</button><button data-t="prices">Prices</button></nav>
 <script src="core.js"></script><script src="app.js"></script>
 </body></html>

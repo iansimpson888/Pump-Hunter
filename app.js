@@ -1,3 +1,4 @@
+const VERSION = 3, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -227,6 +228,25 @@ $('file').onchange = async () => {
   try { const d = loadStations(await f.text()); DATA = d; view = null; $('out').innerHTML = ''; showAge(); say(''); try { await dbPut('data', d); navigator.storage?.persist?.(); say('Prices loaded. You can now search, even with no signal.'); } catch { say('Prices loaded for now, but your phone would not store them for offline use.'); } }
   catch (e) { say(e.message + ' Your previous prices are unchanged.'); }
   $('file').value = '';
+};
+$('ver').textContent = `version ${VERSION}, ${RELEASED}`;
+$('upd').onclick = async () => {
+  const m = t => { $('upd-msg').textContent = t; }, b = $('upd'); b.disabled = true; m('Checking…');
+  try {
+    const r = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0;
+    const latest = +(/diesel-(\d+)/.exec(await r.text()) || [])[1]; if (!latest) throw 0;
+    if (latest <= VERSION) m('You have the latest version.');
+    else {
+      m(`Version ${latest} found. Updating…`);
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) { location.reload(); return; }
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+      await reg.update();
+      if (!reg.installing && !reg.waiting) location.reload();
+      setTimeout(() => m('Still updating. Close the app fully and open it again.'), 20000);
+    }
+  } catch { m('Could not check. You need a signal for this.'); }
+  b.disabled = false;
 };
 (async () => {
   chips(); fillTimes();

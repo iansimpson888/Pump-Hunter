@@ -16,11 +16,11 @@ Download the CSV from the GOV.UK Fuel Finder page (linked in the app's Prices ta
 
 ## Updating the app
 
-Upload the changed files and raise the number in the first line of code in `sw.js` (for example `diesel-2` to `diesel-3`), or phones will keep the old version.
+Upload the changed files and raise both `VERSION` in `app.js` and the number in `sw.js` (for example `diesel-3`), or phones will keep the old version.
 
 ## How the saving is worked out
 
-Saving at the pump minus the cost of the extra diesel burnt, compared with the easiest stop. The easiest stop is the cheapest within 2 minutes of the quickest. A nearby Tesco is preferred when it costs only slightly more (set in the Van tab). Drive times ignore live traffic.
+Saving at the pump minus the cost of the extra diesel burnt, compared with the easiest stop. The easiest stop is the cheapest within 2 minutes of the quickest. A nearby Tesco is preferred when it costs only slightly more (set in the Settings tab). Drive times ignore live traffic.
 
 ## Privacy
 

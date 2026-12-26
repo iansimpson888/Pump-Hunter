@@ -1,5 +1,5 @@
-/* Change the number when you upload a new version of the app. */
-const V = 'diesel-2', FILES = ['./', 'index.html', 'core.js', 'app.js', 'overpass.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+/* Raise this number and VERSION in app.js together for each new version. */
+const V = 'diesel-3', FILES = ['./', 'index.html', 'core.js', 'app.js', 'overpass.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('diesel-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
