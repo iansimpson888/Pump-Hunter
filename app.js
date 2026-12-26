@@ -1,4 +1,4 @@
-const VERSION = 16, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 17, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -51,7 +51,7 @@ async function lookup(q) {
   const full = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(pc), part = /^[A-Z]{1,2}\d[A-Z\d]?$/.test(pc);
   try {
     if (full || part) { const r = await getJSON(`https://api.postcodes.io/${full ? 'postcodes' : 'outcodes'}/${pc}`); if (r?.result?.latitude) return [{ name: q.toUpperCase(), lat: r.result.latitude, lon: r.result.longitude }]; }
-    else { const r = await getJSON('https://api.postcodes.io/places?limit=6&q=' + encodeURIComponent(q)); if (r?.result?.length) return r.result.map(x => ({ name: x.name_1, sub: x.county_unitary || x.district_borough || x.region || x.country, lat: x.latitude, lon: x.longitude })); }
+    else { const r = await getJSON('https://api.postcodes.io/places?limit=6&q=' + encodeURIComponent(q)); if (r?.result?.length) return r.result.map(x => ({ name: [x.name_1, x.name_2].find(n => n?.toLowerCase().startsWith(q.toLowerCase())) || x.name_1, sub: x.county_unitary || x.district_borough || x.region || x.country, lat: x.latitude, lon: x.longitude })); }
   } catch { /* no signal: use the stations' own addresses below */ }
   const mean = a => ({ name: q, lat: median(a.map(s => s.lat)), lon: median(a.map(s => s.lon)), rough: true });
   const L = DATA.list, sq = s => s.pc.replace(/\s/g, '');
