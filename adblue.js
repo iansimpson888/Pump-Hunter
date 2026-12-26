@@ -1,6 +1,6 @@
 /* The AdBlue tab: stations that list an AdBlue pump, on a map and in a list. */
 const AB_SHOWN = 12;
-let abMap = null, abLayer = null, abFrom = null, abBusy = false, abFor = null;
+let abMap = null, abLayer = null, abFrom = null, abRun = 0, abFor = null;
 const abSay = t => { $('ab-msg').innerHTML = t ? `<p class="note">${esc(t)}</p>` : ''; };
 const abStations = () => DATA.list.filter(s => s.fl & 64 && (set.costco || !/costco/i.test(s.brand + s.name)));
 const abTitle = s => s.brand && !norm(s.name).includes(' ' + norm(s.brand).trim().split(' ')[0] + ' ') ? s.brand + ', ' + s.name : s.name;
@@ -23,29 +23,31 @@ function openAdblue() {
   abGo(false);
 }
 async function abGo(again) {
-  if (abBusy || !DATA) return;
+  if (!DATA) return;
   if (!again && abFor === DATA && abFrom && !abFrom.gps) return;       /* nothing has changed */
-  abBusy = true; abChips(); abSay('Finding AdBlue pumps…');
+  const me = ++abRun, stale = () => me !== abRun;                       /* a newer choice takes over from an older one */
+  abChips(); abSay(abFrom && !abFrom.gps ? 'Finding AdBlue pumps…' : 'Finding your location…');
   try {
     let o = abFrom && !abFrom.gps ? abFrom : null, note = '';
     if (!o) try { o = await gps(); } catch (e) {
       o = abFrom || places[0]; if (!o) throw e;
       note = `${e.message} Showing ${o.gps ? 'your last location' : o.name} instead.`;
     }
+    if (stale()) return;
     abFrom = o; abChips();
     const all = abStations().map(s => ({ s, crow: miles(o.lat, o.lon, s.lat, s.lon) })).sort((a, b) => a.crow - b.crow);
     let near = all.slice(0, AB_SHOWN + 8);
     for (const x of near) { x.mi = x.crow * 1.3; x.min = x.mi / 28 * 60; x.est = true; }
     try { (await legs(o, o, near)).forEach((l, i) => l && Object.assign(near[i], { mi: l.d1, min: l.t1 * set.pace, est: false })); }
     catch { note = note || 'Distances are estimates, as the route service could not be reached.'; }
+    if (stale()) return;
     near = near.sort((a, b) => a.min - b.min).slice(0, AB_SHOWN);
     for (const x of near) { x.eta = new Date(Date.now() + x.min * 6e4); x.o = openAt(x.s, x.eta); }
     $('ab-list').innerHTML = near.length ? near.map(abRow).join('') : '<p>No stations in the price file list an AdBlue pump.</p>';
     abFor = DATA; abSay(note);
-    try { await abLoad(); abDraw(o, near, all); if (!navigator.onLine && !note) abSay('No signal, so the map background may be blank. The list still works.'); }
+    try { await abLoad(); if (stale()) return; abDraw(o, near, all); if (!navigator.onLine && !note) abSay('No signal, so the map background may be blank. The list still works.'); }
     catch { abSay('The map could not load. The list still works.'); }
-  } catch (e) { abSay(e.message || 'Something went wrong. Try again.'); }
-  abBusy = false;
+  } catch (e) { if (!stale()) abSay(e.message || 'Something went wrong. Try again.'); }
 }
 function abRow(x, i) {
   const s = x.s, shut = x.o.state === 'closed', tags = [[1, 'Motorway services'], [8, 'Toilets'], [16, 'Water']].filter(t => s.fl & t[0]).map(t => t[1]);
