@@ -132,12 +132,25 @@ function compare(s, b, set) {
   return { dMi, dMin, fuel, pump, net, hour: dMin >= 1 && net > 0 ? net / dMin * 60 : null };
 }
 
-/* Options where each extra minute buys a bigger saving; everything else is beaten on both. */
+const STEP = .5; /* a longer detour must save at least this many pounds more to be listed */
+/* Options where each longer detour buys a worthwhile extra saving. Of two within a minute, keep the better. */
 function ladder(list) {
   const res = []; let best = -Infinity;
   for (const x of [...list].sort((a, b) => a.min - b.min || b.c.net - a.c.net))
-    if (x.c.net > best + .1) { res.push(x); best = x.c.net; }
-  return res;
+    if (x.c.net >= best + STEP) { res.push(x); best = x.c.net; }
+  return res.filter((x, i) => !res.slice(i + 1).some(y => y.min - x.min < 1));
+}
+const isTesco = s => /\btesco\b/i.test(s.brand + ' ' + s.name);
+/* The Tesco to use in place of x: at most 2 minutes longer and `margin` pounds worse a fill. */
+function tescoFor(x, list, margin, set) {
+  if (!margin || isTesco(x.s)) return x;
+  let r = x, top = -Infinity;
+  for (const y of list) {
+    if (!isTesco(y.s) || y.min > x.min + 2) continue;
+    const n = compare({ mi: y.mi, min: y.min, p: y.s.p }, { mi: x.mi, min: x.min, p: x.s.p }, set).net;
+    if (n >= -margin - 1e-9 && n > top) { r = y; top = n; }
+  }
+  return r;
 }
 
 function decodeLine(str) {
@@ -171,4 +184,4 @@ function corridor(list, pts, width) {
   }
   return res;
 }
-if (typeof module !== 'undefined') module.exports = { parseCSV, cleanPrice, hours, loadStations, openAt, compare, ladder, decodeLine, thin, corridor, miles, nice };
+if (typeof module !== 'undefined') module.exports = { parseCSV, cleanPrice, hours, loadStations, openAt, compare, ladder, tescoFor, isTesco, decodeLine, thin, corridor, miles, nice };

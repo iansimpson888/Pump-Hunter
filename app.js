@@ -1,7 +1,7 @@
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
-let set = { mpg: 38, litres: 50, pace: 1.1, costco: false, ...store.get('set', {}) };
+let set = { mpg: 38, litres: 50, pace: 1.1, costco: false, tesco: .5, ...store.get('set', {}) };
 let places = store.get('places', []), routes = store.get('routes', []), DATA = null, view = null, tab = 'near', busy = false;
 
 /* ---- the price file lives in IndexedDB ---- */
@@ -144,21 +144,21 @@ function render() {
   const v = view, out = $('out'); if (!v) { out.innerHTML = ''; return; }
   out.hidden = v.kind !== tab;
   if (!v.it.length) { out.innerHTML = '<h2>No diesel found</h2><p>Look further away and try again.</p>'; return; }
-  for (const x of v.it) { x.eta = new Date(+v.when + x.arr * 6e4); x.o = openAt(x.s, x.eta); }
+  for (const x of v.it) { x.eta = new Date(+v.when + x.arr * 6e4); x.o = openAt(x.s, x.eta); x.swap = false; }
   const ok = v.it.filter(x => x.o.state !== 'closed'), pool = ok.length ? ok : v.it;
   const least = pool.reduce((a, b) => b.min < a.min ? b : a);
   let base = v.base && v.it.find(x => x.s.id === v.base);
-  if (!base) base = v.kind === 'route' ? pool.filter(x => x.min <= least.min + 2).reduce((a, b) => b.s.p < a.s.p ? b : a) : least;
+  if (!base) base = tescoFor(pool.filter(x => x.min <= least.min + 2).reduce((a, b) => b.s.p < a.s.p ? b : a), pool, set.tesco, set);
   const flat = x => ({ mi: x.mi, min: x.min, p: x.s.p });
   for (const x of v.it) x.c = compare(flat(x), flat(base), set);
-  const steps = ladder(ok).filter(x => x.c.net > .1 || x === base), best = steps.reduce((a, b) => !a || b.c.net > a.c.net ? b : a, null);
-  if (!steps.includes(base)) steps.unshift(base);
+  const steps = [base];
+  for (const x of ladder(ok)) { if (x === base || x.c.net < STEP) continue; const y = tescoFor(x, ok, set.tesco, set), z = y.c.net > 0 ? y : x; z.swap = z !== x; if (!steps.includes(z)) steps.push(z); }
+  const best = steps.reduce((a, b) => b.c.net > a.c.net ? b : a), win = best !== base;
   /* Listed as shut, but would beat every open option that takes as little time. */
-  const risky = v.it.filter(x => x.o.state === 'closed' && x !== base && x.c.net > .1 && !ok.some(y => y.min <= x.min && y.c.net >= x.c.net)).sort((a, b) => b.c.net - a.c.net).slice(0, 3);
+  const risky = v.it.filter(x => x.o.state === 'closed' && x !== base && x.c.net >= STEP && !ok.some(y => y.min <= x.min + 1 && y.c.net >= x.c.net)).sort((a, b) => b.c.net - a.c.net).slice(0, 3);
   const top = [...steps, ...risky].sort((a, b) => a.min - b.min), rest = v.it.filter(x => !top.includes(x)).sort((a, b) => b.c.net - a.c.net);
-  const win = best && best !== base && best.c.net > .1;
   const where = v.kind === 'near' ? v.o.name : v.R.name;
-  let h = `<h2>${win ? `The most you can save is ${gbp(best.c.net)}, for ${plural(Math.max(0, Math.round(best.c.dMin)), 'extra minute')}` : `No detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
+  let h = `<h2>${win ? `Best pick saves ${gbp(best.c.net)}, for ${plural(Math.max(0, Math.round(best.c.dMin)), 'extra minute')}` : `No detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
   <p class="dim">${esc(where)}, ${set.litres} litres at ${set.mpg}mpg. Savings already take off the extra diesel you'd burn, compared with ${esc(base.s.name)}.</p>`;
   if (!v.live) h += `<p class="note">Drive times are rough estimates because the route service couldn't be reached. Check the detour before you commit.</p>`;
   if (v.o?.rough || v.R?.a.rough || v.R?.b.rough) h += '<p class="note">With no signal, that place is only roughly located.</p>';
@@ -176,12 +176,14 @@ function card(x, base, best) {
   const net = isB ? 'Easiest stop: others are compared with this' : c.net >= .005 ? `Saves ${gbp(c.net)}, ${time}` : `Costs ${gbp(c.net)} more, ${time}`;
   const spot = v.kind === 'near' ? `${(x.mi / 2).toFixed(1)} miles away` : `${Math.round(x.at)} miles into the trip, ${x.min < 1 ? 'on your route' : Math.round(x.min) + ' min detour'}`;
   const tags = [[1, 'Motorway services'], [8, 'Toilets'], [16, 'Water'], [64, 'AdBlue pump']].filter(t => s.fl & t[0]).map(t => t[1]);
+  if (isTesco(s)) tags.unshift('Clubcard points');
   if (/costco/i.test(s.brand + s.name)) tags.unshift('Costco members only');
   const dest = encodeURIComponent([s.name, s.a1, s.city, s.pc].filter(Boolean).join(', '));
   const title = s.brand && !s.name.toLowerCase().includes(s.brand.toLowerCase()) ? s.brand + ', ' + s.name : s.name;
   return `<article class="st${shut ? ' shut' : ''}${best ? ' best' : ''}"><div class="sign"><b>${s.p.toFixed(1)}</b><span>pence/litre</span></div><div class="body">
   <h3>${esc(title)}</h3><p class="net${c.net < -.005 ? ' bad' : ''}"${isB ? ' style="font-size:16px"' : ''}>${net}</p>
   ${shut ? `<p class="shutline">May be closed when you arrive at ${clock(x.eta)}. Ring first.</p>` : ''}
+  ${x.swap ? '<p class="small"><b>Picked for your Clubcard:</b> another stop is only slightly cheaper.</p>' : ''}
   <p class="small">${esc(x.o.text)}${shut ? '' : `. You'd arrive about ${clock(x.eta)}`}${x.o.soon ? '. <b>Cutting it fine</b>' : ''}</p>
   <p class="small dim">${esc(s.city)}, ${x.est ? 'roughly ' : ''}${spot}</p>
   <details><summary>Details and directions</summary>
@@ -217,6 +219,7 @@ $('near-q').onkeydown = e => { if (e.key === 'Enter') goNear(); }; $('near-q').a
 $('r-b').onkeydown = e => { if (e.key === 'Enter') goRoute(); };
 $('r-gps').onclick = async () => { say('Finding you…'); try { const p = await gps(); $('r-a').value = p.name; chosen['r-a'] = { q: p.name, p }; say(''); } catch (e) { say(e.message); } };
 for (const k of ['mpg', 'litres', 'pace']) { $(k).value = set[k]; $(k).onchange = () => { const v = +$(k).value, lim = { mpg: [10, 100], litres: [5, 150], pace: [1, 2] }[k]; if (!(v >= lim[0] && v <= lim[1])) { $(k).value = set[k]; say(`Enter a number from ${lim[0]} to ${lim[1]}.`); return; } say(''); set[k] = v; store.set('set', set); if (k === 'pace') view = null; render(); }; }
+$('tesco').value = set.tesco; $('tesco').onchange = () => { set.tesco = +$('tesco').value; store.set('set', set); render(); };
 $('costco').checked = set.costco; $('costco').onchange = () => { set.costco = $('costco').checked; store.set('set', set); view = null; };
 $('pick').onclick = () => $('file').click();
 $('file').onchange = async () => {
