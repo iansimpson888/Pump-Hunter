@@ -76,7 +76,7 @@ function abRow(x, i, open) {
 function abDraw(o, near, all, still) {
   if (!abMap) {
     abMap = L.map('map', { preferCanvas: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(abMap);
+    tiles().addTo(abMap);
   }
   abLayer?.remove(); abLayer = L.layerGroup().addTo(abMap);
   const pop = s => `<b>${esc(abTitle(s))}</b><br>${esc([s.city, s.pc].filter(Boolean).join(', '))}${abWorks(s) ? '<br>Works with my van' : abFails(s) ? "<br>Doesn't fit my van" : ''}<br><a target="_blank" rel="noopener" href="${abDir(s)}">Directions</a>`;

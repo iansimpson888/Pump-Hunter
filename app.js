@@ -1,4 +1,4 @@
-const VERSION = 12, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 13, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -196,7 +196,8 @@ function render() {
   const win = best !== base && best.c.net >= STEP, others = v.it.filter(x => x !== base).sort(byPrice);
   const where = v.kind === 'near' ? v.o.name : v.R.name;
   const extra = Math.max(0, Math.round(best.c.dMin));
-  let h = favSection(v, base) + `<h2>${win ? `Biggest saving is ${gbp(best.c.net)} at ${esc(best.s.name)}, for ${extra ? plural(extra, 'extra minute') : 'no extra time'}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
+  if (mode === 'map') { out.innerHTML = favSection(v, base) + modeButtons() + mapSlot(); drawResults(v, base, win ? best : base); return; }
+  let h = favSection(v, base) + modeButtons() + `<h2>${win ? `Biggest saving is ${gbp(best.c.net)} at ${esc(best.s.name)}, for ${extra ? plural(extra, 'extra minute') : 'no extra time'}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
   <p class="dim">${esc(where)}, ${V.litres} litres of ${F} at ${V.mpg}mpg. Savings already take off the extra fuel you'd burn, compared with ${esc(base.s.name)} (${why}).</p>`;
   if (!v.live) h += `<p class="note">Drive times are rough estimates because the route service couldn't be reached. Check the detour before you commit.</p>`;
   if (v.o?.rough || v.R?.a.rough || v.R?.b.rough) h += '<p class="note">With no signal, that place is only roughly located.</p>';
@@ -269,6 +270,9 @@ function card(x, base, open) {
 }
 $('out').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.mode) { mode = b.dataset.mode; store.set('mode', mode); render(); return; }
+  if ('whole' in b.dataset) { rMap.fitBounds(rWhole, { padding: [24, 24] }); return; }
+  if (b.dataset.fav && mode === 'map') { const x = view.favs.find(x => x.s.id === b.dataset.fav); if (view.pins) { pickOnMap(view, x, view.cmp); $('mapslot').scrollIntoView({ block: 'nearest' }); } return; }
   if (b.dataset.fav) {
     const on = b.getAttribute('aria-pressed') === 'true';
     document.querySelectorAll('.strip button').forEach(x => x.setAttribute('aria-pressed', !on && x === b));
@@ -298,6 +302,7 @@ function show(t) {
   for (const k of ['near', 'route']) if (view?.kind !== k) fold(k, false);
   $('out').hidden = !(view && view.kind === t); say(''); fillTimes(); scrollTo(0, 0);
   if (t === 'adblue') openAdblue();
+  if (rMap && view?.kind === t && mode === 'map') rMap.invalidateSize();
 }
 document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); };
 $('near-go').onclick = () => goNear(); $('r-go').onclick = goRoute;
@@ -381,6 +386,7 @@ $('upd').onclick = async () => {
   b.disabled = false;
 };
 (async () => {
+  if (document.readyState === 'loading') await new Promise(ok => document.addEventListener('DOMContentLoaded', ok));  /* let the other scripts load */
   chips(); fillTimes();
   try { DATA = await dbGet('data') || null; } catch { }
   if (DATA && DATA.schema !== SCHEMA) try { const raw = await dbGet('raw'); if (raw) { const src = DATA.src; DATA = loadStations(raw); DATA.src = src; await dbPut('data', DATA); } } catch { }

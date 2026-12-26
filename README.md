@@ -14,6 +14,10 @@ Finds diesel, premium diesel or unleaded near you, near a saved place or along a
 
 A daily GitHub job (`.github/workflows/prices.yml`) builds the price file with `scripts/build_prices.py` and puts it on the `prices` branch. The app downloads it when opened. You can also load the CSV from the GOV.UK Fuel Finder page by hand in the Prices tab.
 
+## Backup
+
+Settings > Save a backup writes your settings, places, routes and AdBlue marks to a file. Restore merges it back in. Don't put that file in this public repository, as it holds your saved places.
+
 ## Updating the app
 
 Upload the changed files and raise both `VERSION` in `app.js` and the number in `sw.js` (for example `diesel-3`), or phones will keep the old version.
