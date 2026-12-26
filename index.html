@@ -31,10 +31,14 @@ button:disabled{opacity:.6}
 .pin{position:sticky;top:0;z-index:4;background:var(--bg);margin:0 -16px;padding:8px 16px 10px;border-bottom:1px solid var(--line)}.pin p{margin:0 0 6px;font-size:14px;color:var(--dim)}.pin.none{font-size:15px}
 .strip{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px}.strip button{flex:0 0 auto;max-width:215px;display:grid;grid-template-columns:auto 1fr;gap:0 9px;text-align:left;padding:6px 10px 6px 6px;font-weight:400;min-height:52px;line-height:1.2}.strip b{grid-row:span 2;background:#101317;color:#fff;border-radius:5px;padding:9px 6px 7px;font-size:17px;font-variant-numeric:tabular-nums}.strip span{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}.strip small{font-size:13px;color:var(--dim);white-space:nowrap;width:100%}.strip .off>*{opacity:.5}.strip [aria-pressed=true]{outline:3px solid var(--c);outline-offset:-2px}
 #favcard{scroll-margin-top:104px}
+#map{height:44vh;min-height:270px;border-radius:10px;border:1px solid var(--line);position:relative;z-index:0;isolation:isolate;background:light-dark(#dfe5ea,#26303a);font-family:inherit}
+.pinno{background:#0b4ea2;color:#fff;border:2px solid #fff;border-radius:50%;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px #0008}.pinno.off{background:#6b7480}.me{background:#d6248a;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #d6248a}
+.leaflet-popup-content{font-size:15px;line-height:1.4}.leaflet-popup-content a{font-weight:700}
+.ab>summary>b{background:#0b4ea2;min-width:40px;text-align:center}
 .fold{width:100%;justify-content:space-between;gap:12px;text-align:left;font-weight:400;font-size:16px;line-height:1.3}.fold b{color:var(--link);flex:none}
 .more>summary{padding:12px 0}
 .tabs{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs button{flex:1;max-width:160px;border:0;border-radius:0;background:none;min-height:60px;color:var(--dim)}
+.tabs button{padding:8px 2px;font-size:15px;flex:1;max-width:160px;border:0;border-radius:0;background:none;min-height:60px;color:var(--dim)}
 .tabs button[aria-current=page]{color:var(--link);box-shadow:inset 0 4px var(--link)}
 .note{background:var(--warn);padding:12px;border-radius:8px;margin:12px 0}
 .st{background:var(--card);border-radius:8px;margin:6px 0;border:1px solid var(--line)}
@@ -72,6 +76,15 @@ ol{padding-left:22px}ol li{margin:8px 0}a{color:var(--link)}
   <label for="r-max">I need to fill up within</label><select id="r-max"><option value="0">Anywhere on the route<option value="25">The first 25 miles<option value="50">The first 50 miles<option value="100">The first 100 miles<option value="200">The first 200 miles</select>
   <button class="go" id="r-go">Find fuel on the way</button></div>
 </section>
+<section id="v-adblue" hidden>
+  <h2>AdBlue at the pump</h2>
+  <div class="chips" id="ab-places"></div>
+  <div id="ab-msg" role="status"></div>
+  <div id="map" role="region" aria-label="Map of stations with an AdBlue pump"></div>
+  <p class="dim small">Numbers match the list, nearest first. Small dots are other stations with a pump: drag the map to see them.</p>
+  <p class="note">Some pumps are in the lorry lane, and may not fit or suit a van. Ring first and ask if the pump is for cars and vans.</p>
+  <div id="ab-list"></div>
+</section>
 <section id="v-van" hidden>
   <h2>Diesel van</h2>
   <div class="two"><div><label for="mpg">Miles per gallon</label><input id="mpg" type="number" inputmode="decimal" min="10" max="100" step="0.1"></div>
@@ -108,6 +121,6 @@ ol{padding-left:22px}ol li{margin:8px 0}a{color:var(--link)}
 </section>
 <div id="msg" role="status"></div><section id="out"></section>
 </main>
-<nav class="tabs"><button data-t="near">Near</button><button data-t="route">Route</button><button data-t="van">Settings</button><button data-t="prices">Prices</button></nav>
-<script src="core.js"></script><script src="app.js"></script>
+<nav class="tabs"><button data-t="near">Near</button><button data-t="route">Route</button><button data-t="adblue">AdBlue</button><button data-t="van">Settings</button><button data-t="prices">Prices</button></nav>
+<script src="core.js"></script><script src="app.js"></script><script src="adblue.js"></script>
 </body></html>

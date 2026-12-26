@@ -1,4 +1,4 @@
-const VERSION = 8, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 9, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -293,10 +293,11 @@ function chips() {
   li(places, 'places', 'place-list', 'None yet. Search near a town, then tap “Save this place”.'); li(routes, 'routes', 'route-list', 'None yet. Search a route, then tap “Save route”.');
 }
 function show(t) {
-  tab = t; for (const x of ['near', 'route', 'van', 'prices']) $('v-' + x).hidden = x !== t;
+  tab = t; for (const x of ['near', 'route', 'adblue', 'van', 'prices']) $('v-' + x).hidden = x !== t;
   document.querySelectorAll('.tabs button').forEach(b => b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   for (const k of ['near', 'route']) if (view?.kind !== k) fold(k, false);
   $('out').hidden = !(view && view.kind === t); say(''); fillTimes(); scrollTo(0, 0);
+  if (t === 'adblue') openAdblue();
 }
 document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); };
 $('near-go').onclick = () => goNear(); $('r-go').onclick = goRoute;
@@ -328,7 +329,7 @@ $('pick').onclick = () => $('file').click();
 async function install(raw, src) {
   const d = loadStations(raw); d.src = src;
   DATA = d; if (src === 'file') { view = null; $('out').innerHTML = ''; }
-  useFuel(); brands(); showAge();
+  useFuel(); brands(); showAge(); if (tab === 'adblue') openAdblue();
   try { await dbPut('data', d); await dbPut('raw', raw); navigator.storage?.persist?.(); return true; } catch { return false; }
 }
 /* The daily job on GitHub leaves the prices here. meta.json is tiny, so checking costs next to nothing. */

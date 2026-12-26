@@ -28,4 +28,4 @@ Prices, saved places, routes and settings stay on the phone. With a signal, sear
 
 ## Credits
 
-Contains public sector information licensed under the Open Government Licence v3.0. Data via [fuelpricetoday.co.uk](https://fuelpricetoday.co.uk/data). Routes: OSRM, (c) OpenStreetMap contributors. Font: Overpass (see FONT-LICENSE.txt).
+Contains public sector information licensed under the Open Government Licence v3.0. Data via [fuelpricetoday.co.uk](https://fuelpricetoday.co.uk/data). Routes: OSRM, (c) OpenStreetMap contributors. Font: Overpass (see FONT-LICENSE.txt). Map: Leaflet (see LEAFLET-LICENSE.txt) with OpenStreetMap tiles.
