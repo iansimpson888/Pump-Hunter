@@ -20,7 +20,7 @@ Upload the changed files and raise both `VERSION` in `app.js` and the number in 
 
 ## How the saving is worked out
 
-Saving at the pump minus the cost of the extra diesel burnt, compared with the easiest stop. The easiest stop is the cheapest within 2 minutes of the quickest. Your favourite brand is preferred when it costs only slightly more (set in the Settings tab). Drive times ignore live traffic.
+Saving at the pump minus the cost of the extra diesel burnt, compared with one nearby stop. That comparison stop is the cheapest within 1 mile, or the nearest if there is none. Your favourite brand is preferred when it costs only slightly more (set in the Settings tab). Drive times ignore live traffic.
 
 ## Privacy
 

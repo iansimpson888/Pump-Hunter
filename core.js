@@ -138,14 +138,7 @@ function compare(s, b, set) {
   return { dMi, dMin, fuel, pump, net, hour: dMin >= 1 && net > 0 ? net / dMin * 60 : null };
 }
 
-const STEP = .5; /* a longer detour must save at least this many pounds more to be listed */
-/* Options where each longer detour buys a worthwhile extra saving. Of two within a minute, keep the better. */
-function ladder(list) {
-  const res = []; let best = -Infinity;
-  for (const x of [...list].sort((a, b) => a.min - b.min || b.c.net - a.c.net))
-    if (x.c.net >= best + STEP) { res.push(x); best = x.c.net; }
-  return res.filter((x, i) => !res.slice(i + 1).some(y => y.min - x.min < 1));
-}
+const STEP = .5; /* savings below this many pounds are not worth a headline */
 const norm = t => ' ' + String(t || '').toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 const isBrand = (s, b) => !!b && (norm(s.brand).includes(norm(b)) || norm(s.name).includes(norm(b)));
 /* The favourite-brand station to use in place of x: at most 2 minutes longer and `margin` pounds worse a fill. */
@@ -191,4 +184,4 @@ function corridor(list, pts, width) {
   }
   return res;
 }
-if (typeof module !== 'undefined') module.exports = { parseCSV, cleanPrice, hours, loadStations, openAt, compare, ladder, favFor, isBrand, norm, decodeLine, thin, corridor, miles, nice };
+if (typeof module !== 'undefined') module.exports = { parseCSV, cleanPrice, hours, loadStations, openAt, compare, favFor, isBrand, norm, decodeLine, thin, corridor, miles, nice };
