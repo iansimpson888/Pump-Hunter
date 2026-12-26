@@ -1,4 +1,4 @@
-const VERSION = 4, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 5, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -35,7 +35,7 @@ function showAge() {
   const t = DATA.asOf || DATA.loadedAt, old = Date.now() - t > 36 * 36e5, k = DATA.skipped;
   $('age').textContent = `Prices from ${ago(t)}` + (old ? '. Refresh before relying on them' : '');
   $('data').innerHTML = `<h2>${DATA.list.length.toLocaleString('en-GB')} stations loaded</h2><p>UK average: ${DATA.avgs ? DATA.avgs.map((a, i) => FUELS[i] + ' ' + a.toFixed(1) + 'p').join(', ') : 'diesel ' + DATA.avg.toFixed(1) + 'p'}. Latest update in the file: ${new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
-  <p class="dim small">Left out: ${k.nofuel ?? k.nodiesel} stations with none of these fuels, ${k.price} unbelievable prices, ${k.place} stations with a map position that doesn't match their postcode. ${k.closed} permanently closed stations are hidden, with a button in your results to show them.</p>`;
+  <p class="dim small">Left out: ${k.nofuel ?? k.nodiesel} stations with none of these fuels, ${k.price} unbelievable prices, ${k.place} stations with a map position that doesn't match their postcode. ${k.mixed ? `${k.mixed} stations seem to have standard and premium diesel mixed up, so they are corrected and marked. ` : ''}${k.closed} permanently closed stations are hidden, with a button in your results to show them.</p>`;
 }
 
 /* ---- finding places ---- */
@@ -135,12 +135,20 @@ function fillTimes() {
   for (let i = 1; i <= 47; i++) { const t = new Date(d.getTime() + i * 36e5); o.push(`<option value="${+t}">${t.getDate() === now.getDate() ? 'Today' : t.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock(t)}`); }
   for (const i of ['near-when', 'r-when']) { const v = $(i).value; $(i).innerHTML = o.join(''); if ([...$(i).options].some(x => x.value === v)) $(i).value = v; }
 }
+/* The search form folds to one line once there are results; tapping the line opens it again. */
+function fold(kind, shut) {
+  $(kind + '-form').hidden = shut; $(kind + '-fold').hidden = !shut;
+  if (!shut || !view) return;
+  const txt = id => $(id).selectedOptions[0].textContent.trim(), when = i => txt(i) === 'Now' ? 'leaving now' : 'leaving ' + txt(i);
+  $(kind + '-sum').textContent = kind === 'near' ? `${view.o.name}, ${txt('near-r')}, ${when('near-when')}` : `${view.R.name}, ${txt('r-w')} off route, ${when('r-when')}`;
+}
+for (const k of ['near', 'route']) $(k + '-fold').onclick = () => { fold(k, false); $(k + '-form').querySelector('button,input').focus(); };
 async function run(btn, fn) {
   if (busy) return;
   if (!DATA) { show('prices'); say('Load the price file first. It takes about a minute.'); return; }
   if (needsReload()) { show('prices'); say(RELOAD); return; }
-  busy = true; const t = btn.textContent; btn.disabled = true; btn.textContent = 'Working it out…'; say(''); $('out').innerHTML = ''; view = null;
-  try { await fn(); } catch (e) { say(e.message || 'Something went wrong. Try again.'); } finally { busy = false; btn.disabled = false; btn.textContent = t; }
+  busy = true; const t = btn.textContent; btn.disabled = true; btn.textContent = 'Working it out…'; say('Working it out…'); $('out').innerHTML = ''; view = null;
+  try { await fn(); if ($('msg').textContent === 'Working it out…') say(''); if (view) { fold(view.kind, true); if (view.kind === tab) scrollTo(0, 0); } else fold(tab === 'route' ? 'route' : 'near', false); } catch (e) { fold(tab === 'route' ? 'route' : 'near', false); say(e.message || 'Something went wrong. Try again.'); } finally { busy = false; btn.disabled = false; btn.textContent = t; }
 }
 let origin = null, showGone = store.get('gone', false);
 const goNear = again => run($('near-go'), async () => {
@@ -185,20 +193,20 @@ function render() {
   const risky = v.it.filter(x => x.o.state === 'closed' && x !== base && x.c.net >= STEP && !ok.some(y => y.min <= x.min + 1 && y.c.net >= x.c.net)).sort((a, b) => b.c.net - a.c.net).slice(0, 3);
   const top = [...steps, ...risky].sort((a, b) => a.min - b.min), rest = v.it.filter(x => !top.includes(x) && !v.favs.includes(x)).sort((a, b) => b.c.net - a.c.net);
   const where = v.kind === 'near' ? v.o.name : v.R.name;
-  let h = `<h2>${win ? `Best pick saves ${gbp(best.c.net)}, for ${plural(Math.max(0, Math.round(best.c.dMin)), 'extra minute')}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
+  let h = favSection(v, base) + `<h2>${win ? `Biggest saving is ${gbp(best.c.net)}, for ${plural(Math.max(0, Math.round(best.c.dMin)), 'extra minute')}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
   <p class="dim">${esc(where)}, ${V.litres} litres of ${F} at ${V.mpg}mpg. Savings already take off the extra fuel you'd burn, compared with ${esc(base.s.name)}.</p>`;
   if (!v.live) h += `<p class="note">Drive times are rough estimates because the route service couldn't be reached. Check the detour before you commit.</p>`;
   if (v.o?.rough || v.R?.a.rough || v.R?.b.rough) h += '<p class="note">With no signal, that place is only roughly located.</p>';
   if (v.kind === 'near' && !v.o.gps && !places.some(p => p.name === v.o.name)) h += '<div class="chips"><button data-save="place">Save this place</button></div>';
   if (v.kind === 'route' && !routes.includes(v.R)) h += '<div class="chips"><button data-save="route">Save route for offline use</button></div>';
   h += top.map(x => card(x, base, win && x === best)).join('');
-  h += favSection(v, base);
   if (rest.length) h += `<details><summary>${plural(rest.length, 'other station')}</summary>${rest.map(x => card(x, base)).join('')}</details>`;
   const n = v.gone.length;
   if (n) h += `<div class="chips"><button data-gone aria-pressed="${showGone}">${showGone ? 'Hide' : 'Show'} ${plural(n, 'permanently closed station')}</button></div>` + (showGone ? `<ul class="list dim">${v.gone.map(x => `<li><span>${esc(x.s.name)}, ${esc(x.s.city)} ${esc(x.s.pc)}</span><span>${x.d != null ? x.d.toFixed(1) + ' miles' : 'mile ' + Math.round(x.at)}</span></li>`).join('')}</ul>` : '');
   out.innerHTML = h;
 }
 /* Every favourite-brand station within its own distance, whatever the search radius. */
+const fewer = a => a.slice(0, 3).join('') + (a.length > 3 ? `<details class="more"><summary>Show ${a.length - 3} more</summary>${a.slice(3).join('')}</details>` : '');
 function favSection(v, base) {
   const B = esc(set.fav), F = FUELS[set.fuel]; if (!set.fav) return '';
   const area = `within ${set.favr} miles${v.kind === 'route' ? ' of your route' : ''}`;
@@ -207,10 +215,10 @@ function favSection(v, base) {
     return `<h2>All ${B} ${area}</h2><p>${any ? `None selling ${F}. You can look further in Settings.` : `No ${B} in the UK price file lists ${F}.`}</p>`;
   }
   const byValue = v.kind === 'route' && base, L = [...v.favs].sort((a, b) => byValue ? b.c.net - a.c.net : a.s.p - b.s.p || a.min - b.min);
-  return `<h2>All ${B} ${area}</h2><p class="dim small">${byValue ? 'Best value first, counting the detour fuel' : 'Cheapest first'}. Tap one for details.</p>` + L.map(x => {
+  return `<h2>All ${B} ${area}</h2><p class="dim small">${byValue ? 'Best value first, counting the detour fuel' : 'Cheapest first'}. Tap one for details.</p>` + fewer(L.map(x => {
     const shut = x.o.state === 'closed', far = v.kind === 'near' ? (x.mi / 2).toFixed(1) + ' miles' : `mile ${Math.round(x.at)}, ${x.min < 1 ? 'on route' : Math.round(x.min) + ' min detour'}`;
     return `<details class="fav${shut ? ' off' : ''}"><summary><b>${x.s.p.toFixed(1)}</b><span>${esc(x.s.name)}</span><span class="dim">${x.est ? 'about ' : ''}${far}${shut ? ', may be closed' : ''}</span></summary>${base ? card(x, base) : `<p class="small">${esc([x.s.a1, x.s.city, x.s.pc].filter(Boolean).join(', '))}. ${esc(x.o.text)}</p>`}</details>`;
-  }).join('') + (L.length === FAVMAX ? `<p class="dim small">Showing the nearest ${FAVMAX}.</p>` : '');
+  })) + (L.length === FAVMAX ? `<p class="dim small">Showing the nearest ${FAVMAX}.</p>` : '');
 }
 function card(x, base, best) {
   const { s, c } = x, isB = x === base, shut = x.o.state === 'closed', m = Math.round(c.dMin), v = view;
@@ -221,11 +229,12 @@ function card(x, base, best) {
   if (norm(s.brand).includes(' tesco ')) tags.unshift('Clubcard points');
   if (/costco/i.test(s.brand + s.name)) tags.unshift('Costco members only');
   const dest = encodeURIComponent([s.name, s.a1, s.city, s.pc].filter(Boolean).join(', '));
-  const title = s.brand && !s.name.toLowerCase().includes(s.brand.toLowerCase()) ? s.brand + ', ' + s.name : s.name;
+  const title = s.brand && !norm(s.name).includes(' ' + norm(s.brand).trim().split(' ')[0] + ' ') ? s.brand + ', ' + s.name : s.name;
   return `<article class="st${shut ? ' shut' : ''}${best ? ' best' : ''}"><div class="sign"><b>${s.p.toFixed(1)}</b><span>pence/litre</span></div><div class="body">
   <h3>${esc(title)}</h3><p class="net${c.net < -.005 ? ' bad' : ''}"${isB ? ' style="font-size:16px"' : ''}>${net}</p>
   ${shut ? `<p class="shutline">May be closed when you arrive at ${clock(x.eta)}. Ring first.</p>` : ''}
   ${x.swap ? '<p class="small"><b>Picked as your favourite brand:</b> another stop is only slightly cheaper.</p>' : ''}
+  ${s.fl & 128 && set.fuel < 2 ? '<p class="small"><b>Check the price at the pump.</b> This station seems to have mixed up its standard and premium diesel prices.</p>' : ''}
   <p class="small">${esc(x.o.text)}${shut ? '' : `. You'd arrive about ${clock(x.eta)}`}${x.o.soon ? '. <b>Cutting it fine</b>' : ''}</p>
   <p class="small dim">${esc(s.city)}, ${x.est ? 'roughly ' : ''}${spot}</p>
   <details><summary>Details and directions</summary>
@@ -254,6 +263,7 @@ function chips() {
 function show(t) {
   tab = t; for (const x of ['near', 'route', 'van', 'prices']) $('v-' + x).hidden = x !== t;
   document.querySelectorAll('.tabs button').forEach(b => b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  for (const k of ['near', 'route']) if (view?.kind !== k) fold(k, false);
   $('out').hidden = !(view && view.kind === t); say(''); fillTimes(); scrollTo(0, 0);
 }
 document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); };

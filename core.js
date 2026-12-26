@@ -51,7 +51,7 @@ function hours(o, c, all) {
   return [a, b === 0 ? 1440 : b];
 }
 
-const SCHEMA = 4; /* raise when loadStations keeps something new; the stored CSV is then read again */
+const SCHEMA = 5; /* raise when loadStations keeps something new; the stored CSV is then read again */
 function loadStations(text) {
   const rows = parseCSV(text);
   if (rows.length < 2) throw Error('That file is empty or is not a CSV.');
@@ -69,7 +69,7 @@ function loadStations(text) {
   const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'bank_holiday'].map(d =>
     ['open_time', 'close_time', 'is_24_hours'].map(k => head.findIndex(h => h.includes('.' + d + '.') && h.endsWith(k))));
   const g = (r, i) => i < 0 ? '' : (r[i] || '').trim();
-  const list = [], gone = [], skipped = { nofuel: 0, closed: 0, place: 0, price: 0 };
+  const list = [], gone = [], skipped = { nofuel: 0, mixed: 0, closed: 0, place: 0, price: 0 };
   let asOf = 0;
   for (let n = 1; n < rows.length; n++) {
     const r = rows[n], ts = Date.parse(g(r, c.upd).replace(/\s*\(.*\)/, '')) || 0;
@@ -94,6 +94,9 @@ function loadStations(text) {
   for (const s of list) (groups[out(s)] = groups[out(s)] || []).push(s);
   const good = list.filter(s => {
     s.P = s.P.map((v, i) => { if (v && (v < mids[i] * .75 || v > mids[i] * 1.5)) { skipped.price++; return 0; } return v; });
+    /* Diesel prices filed the wrong way round, or a lone "premium" price that is really standard diesel. */
+    const [a, b] = s.P;
+    if ((a && b && b < a) || (!a && b && mids[1] && Math.abs(b - mids[0]) < Math.abs(b - mids[1]))) { s.P[0] = b; s.P[1] = a; s.fl |= 128; skipped.mixed++; }
     s.p = s.P[0];
     if (!s.P.some(Boolean)) return false;
     const G = groups[out(s)];
