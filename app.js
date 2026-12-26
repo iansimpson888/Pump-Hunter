@@ -1,4 +1,4 @@
-const VERSION = 6, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 7, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -190,6 +190,7 @@ function render() {
   const flat = x => ({ mi: x.mi, min: x.min, p: x.s.p });
   for (const x of new Set([...v.it, ...v.favs])) x.c = compare(flat(x), flat(base), V);
   v.cmp = base;
+  v.cheapest = [...ok].filter(sure).sort(byPrice)[0] || null;
   let best = ok.filter(sure).reduce((a, b) => b.c.net > a.c.net ? b : a, base);
   if (best !== base) { const y = favFor(best, ok, set.tesco, V); if (y !== best && y.c.net > 0) { best = y; best.swap = true; } }
   const win = best !== base && best.c.net >= STEP, others = v.it.filter(x => x !== base).sort(byPrice);
@@ -202,13 +203,31 @@ function render() {
   if (v.kind === 'near' && !v.o.gps && !places.some(p => p.name === v.o.name)) h += '<div class="chips"><button data-save="place">Save this place</button></div>';
   if (v.kind === 'route' && !routes.includes(v.R)) h += '<div class="chips"><button data-save="route">Save route for offline use</button></div>';
   h += card(base, base);
-  if (others.length) h += `<h2>Cheapest first</h2>` + others.slice(0, 8).map(x => card(x, base, win && x === best)).join('');
-  if (others.length > 8) h += `<details class="more"><summary>Show ${others.length - 8} more</summary>${others.slice(8).map(x => card(x, base, win && x === best)).join('')}</details>`;
+  if (others.length) h += `<h2>Cheapest first</h2>` + others.slice(0, 8).map(x => card(x, base)).join('');
+  if (others.length > 8) h += `<details class="more"><summary>Show ${others.length - 8} more</summary>${others.slice(8).map(x => card(x, base)).join('')}</details>`;
   const n = v.gone.length;
   if (n) h += `<div class="chips"><button data-gone aria-pressed="${showGone}">${showGone ? 'Hide' : 'Show'} ${plural(n, 'permanently closed station')}</button></div>` + (showGone ? `<ul class="list dim">${v.gone.map(x => `<li><span>${esc(x.s.name)}, ${esc(x.s.city)} ${esc(x.s.pc)}</span><span>${x.d != null ? x.d.toFixed(1) + ' miles' : 'mile ' + Math.round(x.at)}</span></li>`).join('')}</ul>` : '');
   out.innerHTML = h;
 }
+/* Colours close to each brand's own: tile, text, star. */
+const BRANDS = {
+  tesco: ['#00539f', '#fff', '#fff'], asda: ['#78be20', '#111', '#111'], bp: ['#007a33', '#fff', '#ffe600'], shell: ['#fbce07', '#111', '#c8102e'],
+  esso: ['#0c479d', '#fff', '#fff'], morrisons: ['#00563f', '#fff', '#ffd500'], sainsburys: ['#f06c00', '#111', '#111'], texaco: ['#c8102e', '#fff', '#fff'],
+  jet: ['#ffd100', '#0b2c6b', '#0b2c6b'], gulf: ['#f36f21', '#0b1f4b', '#0b1f4b'], costco: ['#c8102e', '#fff', '#fff'], applegreen: ['#a4c639', '#111', '#111'],
+  'co op': ['#00b1e7', '#111', '#111'], 'circle k': ['#d3222a', '#fff', '#fff'], maxol: ['#00338d', '#fff', '#fff'], spar: ['#c8102e', '#fff', '#fff'],
+  totalenergies: ['#d9272e', '#fff', '#fff'], murco: ['#b5121b', '#fff', '#ffd500'], 'welcome break': ['#4b2e83', '#fff', '#fff'], valero: ['#005a8b', '#fff', '#ffd500']
+};
+const GREEN = ['#1b7f3b', '#fff', '#fff'], GOLD = ['#f2b600', '#111', '#111'];
+const favColour = () => { const n = norm(set.fav); return BRANDS[Object.keys(BRANDS).find(k => n.includes(' ' + k + ' '))] || ['#0b4ea2', '#fff', '#fff']; };
+const paint = c => `style="--c:${c[0]};--cf:${c[1]};--ci:${c[2]}"`;
+const ICONS = {
+  home: ['Cheapest nearby', '<path d="M3 11.5 12 4l9 7.5V21h-6v-6H9v6H3z"/>'],
+  money: ['Cheapest', '<path d="M17 8.2A4.6 4.6 0 0 0 8.6 11v2H6.5v2.4h2.1v1.2c0 1-.5 1.8-1.6 2.3V21h10.6v-2.6h-6.6c.4-.6.6-1.3.6-2v-1h3.6V13h-3.6v-2c0-1.3.8-2.2 2-2.2 1 0 1.7.5 2 1.3z"/>'],
+  star: ['Favourite brand', '<path d="m12 2.500 2.900 6.200 6.800.8-5 4.700 1.300 6.700-6-3.300-6 3.300 1.300-6.700-5-4.700 6.800-.8z"/>']
+};
+const icon = (k, c) => `<svg class="ic" ${paint(c)} viewBox="0 0 24 24" role="img" aria-label="${ICONS[k][0]}"><circle cx="12" cy="12" r="12"/><g transform="translate(3.600 3.400) scale(.7)">${ICONS[k][1]}</g></svg>`;
 /* Every favourite-brand station within its own distance, whatever the search radius. */
+const short = s => { const b = set.fav.toLowerCase() + ' ', n = s.name; return n.toLowerCase().startsWith(b) ? n.slice(b.length) : n; };
 function favSection(v, base) {
   const B = esc(set.fav), F = FUELS[set.fuel]; if (!set.fav) return '';
   const area = `${B} within ${set.favr} miles${v.kind === 'route' ? ' of your route' : ''}`;
@@ -217,15 +236,16 @@ function favSection(v, base) {
     return `<p class="pin none">${any ? `No ${area} sells ${F}. You can look further in Settings.` : `No ${B} in the UK price file lists ${F}.`}</p>`;
   }
   const L = [...v.favs].sort((a, b) => v.kind === 'route' ? a.at - b.at : a.mi - b.mi);
-  return `<div class="pin"><p>${area}, ${v.kind === 'route' ? 'in the order you pass them' : 'nearest first'}</p><div class="strip">` + L.map(x => {
+  return `<div class="pin" ${paint(favColour())}><p>${icon('star', favColour())}${area}, ${v.kind === 'route' ? 'in the order you pass them' : 'nearest first'}</p><div class="strip">` + L.map(x => {
     const shut = x.o.state === 'closed', far = v.kind === 'near' ? (x.mi / 2).toFixed(1) + ' miles' : `mile ${Math.round(x.at)}, ${x.min < 1 ? 'on route' : '+' + Math.round(x.min) + ' min'}`;
-    return `<button data-fav="${esc(x.s.id)}" aria-pressed="false"${shut ? ' class="off"' : ''}><b>${x.s.p.toFixed(1)}</b><span>${esc(x.s.name)}</span><small>${x.est ? 'about ' : ''}${far}${shut ? ', shut?' : ''}</small></button>`;
+    return `<button data-fav="${esc(x.s.id)}" aria-pressed="false"${shut ? ' class="off"' : ''}><b>${x.s.p.toFixed(1)}</b><span>${esc(short(x.s))}</span><small>${x.est ? 'about ' : ''}${far}${shut ? ', shut?' : ''}</small></button>`;
   }).join('') + '</div></div><div id="favcard"></div>';
 }
 /* One slim row per station; tapping it opens the rest. */
-function card(x, base, best, open) {
+function card(x, base, open) {
   const { s, c } = x, isB = x === base, shut = x.o.state === 'closed', m = Math.round(c.dMin), v = view;
-  const money = isB ? 'Comparison' : c.net >= .005 ? `Saves ${gbp(c.net)}` : `${gbp(c.net)} dearer`;
+  const roles = [isB && !v.base && ['home', GREEN], x === v.cheapest && ['money', GOLD], isFav(s) && ['star', favColour()]].filter(Boolean);
+  const money = isB ? (v.base ? 'Comparison' : 'Your nearby pick') : c.net >= .005 ? `Saves ${gbp(c.net)}` : `${gbp(c.net)} dearer`;
   const time = isB ? '' : m ? `, ${m > 0 ? '+' : '\u2212'}${Math.abs(m)} min` : ', same time';
   const spot = v.kind === 'near' ? `${(x.mi / 2).toFixed(1)} mi` : `mile ${Math.round(x.at)}`;
   const flag = shut ? 'May be closed' : x.o.soon ? 'Closes soon' : s.fl & 128 && set.fuel < 2 ? 'Check price' : '';
@@ -235,7 +255,7 @@ function card(x, base, best, open) {
   const dest = encodeURIComponent([s.name, s.a1, s.city, s.pc].filter(Boolean).join(', '));
   const title = s.brand && !norm(s.name).includes(' ' + norm(s.brand).trim().split(' ')[0] + ' ') ? s.brand + ', ' + s.name : s.name;
   const p = (cond, html) => cond ? `<p>${html}</p>` : '';
-  return `<details class="st${shut ? ' shut' : ''}${best ? ' best' : ''}"${open ? ' open' : ''}><summary><b>${s.p.toFixed(1)}</b><span class="nm">${esc(title)}</span><span class="ln"><strong${c.net < -.005 ? ' class="bad"' : ''}>${money}</strong>${time}, ${x.est ? 'about ' : ''}${spot}${flag ? ` <em>${flag}</em>` : ''}</span></summary><div class="body">
+  return `<details class="st${shut ? ' shut' : ''}${roles.length ? ' role' : ''}"${roles.length ? ' ' + paint(roles[0][1]) : ''}${open ? ' open' : ''}><summary><b>${s.p.toFixed(1)}</b><span class="nm">${roles.map(r => icon(...r)).join('')}${esc(title)}</span><span class="ln"><strong${c.net < -.005 ? ' class="bad"' : ''}>${money}</strong>${time}, ${x.est ? 'about ' : ''}${spot}${flag ? ` <em>${flag}</em>` : ''}</span></summary><div class="body">
   ${p(shut, `<b class="bad">May be closed when you arrive at ${clock(x.eta)}. Ring first.</b>`)}
   ${p(1, esc(x.o.text) + (shut ? '' : `. You'd arrive about ${clock(x.eta)}`) + (x.o.soon ? '. <b>Cutting it fine</b>' : ''))}
   ${p(x.swap, '<b>Picked as your favourite brand:</b> another stop is only slightly cheaper.')}
@@ -252,7 +272,7 @@ $('out').onclick = e => {
     const on = b.getAttribute('aria-pressed') === 'true';
     document.querySelectorAll('.strip button').forEach(x => x.setAttribute('aria-pressed', !on && x === b));
     const x = view.favs.find(x => x.s.id === b.dataset.fav);
-    $('favcard').innerHTML = on ? '' : card(x, view.cmp || x, false, true);
+    $('favcard').innerHTML = on ? '' : card(x, view.cmp || x, true);
     if (!on) $('favcard').scrollIntoView({ block: 'start' });
     return;
   }
