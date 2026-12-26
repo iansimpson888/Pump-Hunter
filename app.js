@@ -1,4 +1,4 @@
-const VERSION = 13, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 14, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -197,7 +197,7 @@ function render() {
   const where = v.kind === 'near' ? v.o.name : v.R.name;
   const extra = Math.max(0, Math.round(best.c.dMin));
   if (mode === 'map') { out.innerHTML = favSection(v, base) + modeButtons() + mapSlot(); drawResults(v, base, win ? best : base); return; }
-  let h = favSection(v, base) + modeButtons() + `<h2>${win ? `Biggest saving is ${gbp(best.c.net)} at ${esc(best.s.name)}, for ${extra ? plural(extra, 'extra minute') : 'no extra time'}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
+  let h = favSection(v, base) + modeButtons() + `<h2>${win ? `Biggest saving is ${gbp(best.c.net)} at ${esc(best.s.name)}, ${v.kind === 'route' ? (best.min < 1 ? 'right on your route' : `a ${Math.round(best.min)} minute detour`) : `for ${extra ? plural(extra, 'extra minute') : 'no extra time'}`}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
   <p class="dim">${esc(where)}, ${V.litres} litres of ${F} at ${V.mpg}mpg. Savings already take off the extra fuel you'd burn, compared with ${esc(base.s.name)} (${why}).</p>`;
   if (!v.live) h += `<p class="note">Drive times are rough estimates because the route service couldn't be reached. Check the detour before you commit.</p>`;
   if (v.o?.rough || v.R?.a.rough || v.R?.b.rough) h += '<p class="note">With no signal, that place is only roughly located.</p>';
@@ -237,8 +237,8 @@ function favSection(v, base) {
     const any = DATA.list.some(s => s.p && isFav(s));
     return `<p class="pin none">${any ? `No ${area} sells ${F}. You can look further in Settings.` : `No ${B} in the UK price file lists ${F}.`}</p>`;
   }
-  const L = [...v.favs].sort((a, b) => v.kind === 'route' ? a.at - b.at : a.mi - b.mi);
-  return `<div class="pin" ${paint(favColour())}><p>${icon('star', favColour())}${area}, ${v.kind === 'route' ? 'in the order you pass them' : 'nearest first'}</p><div class="strip">` + L.map(x => {
+  const L = [...v.favs].sort((a, b) => v.kind === 'route' ? a.min - b.min : a.mi - b.mi);
+  return `<div class="pin" ${paint(favColour())}><p>${icon('star', favColour())}${area}, ${v.kind === 'route' ? 'smallest detour first' : 'nearest first'}</p><div class="strip">` + L.map(x => {
     const shut = x.o.state === 'closed', far = v.kind === 'near' ? (x.mi / 2).toFixed(1) + ' miles' : `mile ${Math.round(x.at)}, ${x.min < 1 ? 'on route' : '+' + Math.round(x.min) + ' min'}`;
     return `<button data-fav="${esc(x.s.id)}" aria-pressed="false"${shut ? ' class="off"' : ''}><b>${x.s.p.toFixed(1)}</b><span>${esc(short(x.s))}</span><small>${x.est ? 'about ' : ''}${far}${shut ? ', shut?' : ''}</small></button>`;
   }).join('') + '</div></div><div id="favcard"></div>';
@@ -248,7 +248,7 @@ function card(x, base, open) {
   const { s, c } = x, isB = x === base, shut = x.o.state === 'closed', m = Math.round(c.dMin), v = view;
   const roles = [isB && !v.base && ['home', GREEN], x === v.cheapest && ['money', GOLD], isFav(s) && ['star', favColour()]].filter(Boolean);
   const money = isB ? (v.base ? 'Comparison' : 'Your nearby pick') : c.net >= .005 ? `Saves ${gbp(c.net)}` : `${gbp(c.net)} dearer`;
-  const time = isB ? '' : m ? `, ${m > 0 ? '+' : '\u2212'}${Math.abs(m)} min` : ', same time';
+  const time = v.kind === 'route' ? (x.min < 1 ? ', on route' : `, ${Math.round(x.min)} min detour`) : isB ? '' : m ? `, ${m > 0 ? '+' : '\u2212'}${Math.abs(m)} min` : ', same time';
   const spot = v.kind === 'near' ? `${(x.mi / 2).toFixed(1)} mi` : `mile ${Math.round(x.at)}`;
   const flag = shut ? 'May be closed' : x.o.soon ? 'Closes soon' : s.fl & 128 && set.fuel < 2 ? 'Check price' : '';
   const tags = [[1, 'Motorway services'], [8, 'Toilets'], [16, 'Water'], [64, 'AdBlue pump']].filter(t => s.fl & t[0]).map(t => t[1]);
