@@ -10,6 +10,8 @@ Finds diesel, premium diesel or unleaded near you, near a saved place or along a
 4. After a minute or two the app is at `https://YOUR-USERNAME.github.io/pump-hunter/`.
 5. Open that in Chrome on your phone, then menu > **Add to Home screen**.
 
+The picture guide for new users is `guide.html`, with its images in the `guide` folder.
+
 ## Load prices
 
 A daily GitHub job (`.github/workflows/prices.yml`) builds the price file with `scripts/build_prices.py` and puts it on the `prices` branch. The app downloads it when opened. You can also load the CSV from the GOV.UK Fuel Finder page by hand in the Prices tab.
