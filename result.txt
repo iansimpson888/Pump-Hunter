@@ -1,5 +1,5 @@
-run at 2026-12-26T15:36:11.748305+00:00
-manifest.json 200 6428 bytes 0.3 s; last-modified Sat, 26 Dec 2026 15:14:13 GMT ; cors None
+run at 2026-12-26T17:25:58.398486+00:00
+manifest.json 200 6428 bytes 0.6 s; last-modified Sat, 26 Dec 2026 15:14:13 GMT ; cors None
 {
  "genere_le": "2026-12-26T15:14:13.895Z",
  "reference": "2026-12-26",
@@ -80,9 +80,9 @@ manifest.json 200 6428 bytes 0.3 s; last-modified Sat, 26 Dec 2026 15:14:13 GMT 
    [
     "diesel_stations",
     "Number of stations behind t
-stations.csv 200 3344093 bytes 0.9 s; last-modified Sat, 26 Dec 2026 15:14:10 GMT ; cors None
+stations.csv 200 3344093 bytes 2.2 s; last-modified Sat, 26 Dec 2026 15:14:10 GMT ; cors None
 stations 8177 with hours 7719
-history-2026-12.csv.gz 200 3179366 bytes 0.9 s; last-modified Sat, 26 Dec 2026 00:15:07 GMT ; cors None
+history-2026-12.csv.gz 200 3179366 bytes 1.8 s; last-modified Sat, 26 Dec 2026 00:15:07 GMT ; cors None
 newest price change 2026-12-26T00:00:06.000Z
 latest day per price [('2026-12-26', 26626), ('2026-12-17', 5), ('2026-12-18', 4), ('2026-12-11', 4)]
 fuels Counter({'B7_STANDARD': 8084, 'E10': 7965, 'E5': 6297, 'B7_PREMIUM': 4201, 'B10': 61, 'HVO': 56})
