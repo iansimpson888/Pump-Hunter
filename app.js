@@ -1,7 +1,9 @@
-const VERSION = 15, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 16, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
+/* A phone that has never saved anything gets the welcome screen. Read before anything is stored. */
+const NEW = (() => { try { return !Object.keys(localStorage).some(k => k.startsWith('dd-')); } catch { return false; } })();
 let set = { mpg: 38, litres: 50, cmpg: 42, clitres: 35, pace: 1.1, costco: false, fav: 'Tesco', favr: 10, tesco: .5, fuel: 0, ...store.get('set', {}) };
 const FUELS = ['diesel', 'premium diesel', 'unleaded'];
 /* The vehicle for the chosen fuel, in the shape the sums expect. */
@@ -388,7 +390,7 @@ $('upd').onclick = async () => {
 };
 (async () => {
   if (document.readyState === 'loading') await new Promise(ok => document.addEventListener('DOMContentLoaded', ok));  /* let the other scripts load */
-  chips(); fillTimes();
+  chips(); fillTimes(); if (NEW) welcome();
   try { DATA = await dbGet('data') || null; } catch { }
   if (DATA && DATA.schema !== SCHEMA) try { const raw = await dbGet('raw'); if (raw) { const src = DATA.src; DATA = loadStations(raw); DATA.src = src; await dbPut('data', DATA); } } catch { }
   useFuel(); brands(); fuelButtons(); showAge(); show(DATA ? 'near' : 'prices'); autoPrices();
