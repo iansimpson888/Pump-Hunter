@@ -1,4 +1,4 @@
-const VERSION = 17, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 18, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -178,6 +178,11 @@ const goRoute = () => run($('r-go'), async () => {
 });
 
 /* ---- results ---- */
+function saveButton(v) {
+  if (v.kind === 'near' && !v.o.gps && !places.some(p => p.name === v.o.name)) return '<div class="chips"><button data-save="place">Save this place</button></div>';
+  if (v.kind === 'route' && !routes.includes(v.R)) return '<div class="chips"><button data-save="route">Save route for offline use</button></div>';
+  return '';
+}
 function render() {
   const v = view, out = $('out'); if (!v) { out.innerHTML = ''; return; }
   out.hidden = v.kind !== tab;
@@ -198,13 +203,12 @@ function render() {
   const win = best !== base && best.c.net >= STEP, others = v.it.filter(x => x !== base).sort(byPrice);
   const where = v.kind === 'near' ? v.o.name : v.R.name;
   const extra = Math.max(0, Math.round(best.c.dMin));
-  if (mode === 'map') { out.innerHTML = favSection(v, base) + modeButtons() + mapSlot(); drawResults(v, base, win ? best : base); return; }
+  if (mode === 'map') { out.innerHTML = favSection(v, base) + modeButtons() + mapSlot() + saveButton(v); drawResults(v, base, win ? best : base); return; }
   let h = favSection(v, base) + modeButtons() + `<h2>${win ? `Biggest saving is ${gbp(best.c.net)} at ${esc(best.s.name)}, ${v.kind === 'route' ? (best.min < 1 ? 'right on your route' : `a ${Math.round(best.min)} minute detour`) : `for ${extra ? plural(extra, 'extra minute') : 'no extra time'}`}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
   <p class="dim">${esc(where)}, ${V.litres} litres of ${F} at ${V.mpg}mpg. Savings already take off the extra fuel you'd burn, compared with ${esc(base.s.name)} (${why}).</p>`;
   if (!v.live) h += `<p class="note">Drive times are rough estimates because the route service couldn't be reached. Check the detour before you commit.</p>`;
   if (v.o?.rough || v.R?.a.rough || v.R?.b.rough) h += '<p class="note">With no signal, that place is only roughly located.</p>';
-  if (v.kind === 'near' && !v.o.gps && !places.some(p => p.name === v.o.name)) h += '<div class="chips"><button data-save="place">Save this place</button></div>';
-  if (v.kind === 'route' && !routes.includes(v.R)) h += '<div class="chips"><button data-save="route">Save route for offline use</button></div>';
+  h += saveButton(v);
   h += card(base, base);
   if (others.length) h += `<h2>Cheapest first</h2>` + others.slice(0, 8).map(x => card(x, base)).join('');
   if (others.length > 8) h += `<details class="more"><summary>Show ${others.length - 8} more</summary>${others.slice(8).map(x => card(x, base)).join('')}</details>`;
