@@ -1,6 +1,6 @@
 # Pump Hunter
 
-Finds diesel near you, near a saved place or along a route, and shows whether the detour is worth the time.
+Finds diesel, premium diesel or unleaded near you, near a saved place or along a route, and shows whether the detour is worth the time.
 
 ## Put it online (GitHub Pages)
 
@@ -20,7 +20,7 @@ Upload the changed files and raise both `VERSION` in `app.js` and the number in 
 
 ## How the saving is worked out
 
-Saving at the pump minus the cost of the extra diesel burnt, compared with the easiest stop. The easiest stop is the cheapest within 2 minutes of the quickest. A nearby Tesco is preferred when it costs only slightly more (set in the Settings tab). Drive times ignore live traffic.
+Saving at the pump minus the cost of the extra diesel burnt, compared with the easiest stop. The easiest stop is the cheapest within 2 minutes of the quickest. Your favourite brand is preferred when it costs only slightly more (set in the Settings tab). Drive times ignore live traffic.
 
 ## Privacy
 

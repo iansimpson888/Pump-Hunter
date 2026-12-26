@@ -1,8 +1,22 @@
-const VERSION = 3, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 4, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
-let set = { mpg: 38, litres: 50, pace: 1.1, costco: false, tesco: .5, ...store.get('set', {}) };
+let set = { mpg: 38, litres: 50, cmpg: 42, clitres: 35, pace: 1.1, costco: false, fav: 'Tesco', favr: 10, tesco: .5, fuel: 0, ...store.get('set', {}) };
+const FUELS = ['diesel', 'premium diesel', 'unleaded'];
+/* The vehicle for the chosen fuel, in the shape the sums expect. */
+const veh = () => set.fuel === 2 ? { mpg: set.cmpg, litres: set.clitres, fav: set.fav } : { mpg: set.mpg, litres: set.litres, fav: set.fav };
+const isFav = s => isBrand(s, set.fav);
+/* Point every station's working price at the chosen fuel. Files loaded before version 4 hold diesel only. */
+function useFuel() {
+  if (!DATA) return;
+  DATA.oldFile = !DATA.avgs;
+  const f = DATA.oldFile ? 0 : set.fuel;
+  if (!DATA.oldFile) for (const s of DATA.list) s.p = s.P[f];
+  DATA.avgNow = DATA.oldFile ? DATA.avg : DATA.avgs[f];
+}
+const needsReload = () => DATA?.oldFile && set.fuel > 0;
+const RELOAD = 'Your price file was loaded by an older version of the app, which only kept diesel. Load the file again to add premium diesel and unleaded.';
 let places = store.get('places', []), routes = store.get('routes', []), DATA = null, view = null, tab = 'near', busy = false;
 
 /* ---- the price file lives in IndexedDB ---- */
@@ -20,8 +34,8 @@ function showAge() {
   if (!DATA) { $('age').textContent = 'No prices loaded yet'; $('data').innerHTML = ''; return; }
   const t = DATA.asOf || DATA.loadedAt, old = Date.now() - t > 36 * 36e5, k = DATA.skipped;
   $('age').textContent = `Prices from ${ago(t)}` + (old ? '. Refresh before relying on them' : '');
-  $('data').innerHTML = `<h2>${DATA.list.length.toLocaleString('en-GB')} stations loaded</h2><p>Average diesel ${DATA.avg.toFixed(1)}p. Latest update in the file: ${new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
-  <p class="dim small">Left out: ${k.nodiesel} with no diesel price, ${k.price} with an unbelievable price, ${k.place} with a map position that doesn't match their postcode. ${k.closed} permanently closed stations are hidden, with a button in your results to show them.</p>`;
+  $('data').innerHTML = `<h2>${DATA.list.length.toLocaleString('en-GB')} stations loaded</h2><p>UK average: ${DATA.avgs ? DATA.avgs.map((a, i) => FUELS[i] + ' ' + a.toFixed(1) + 'p').join(', ') : 'diesel ' + DATA.avg.toFixed(1) + 'p'}. Latest update in the file: ${new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
+  <p class="dim small">Left out: ${k.nofuel ?? k.nodiesel} stations with none of these fuels, ${k.price} unbelievable prices, ${k.place} stations with a map position that doesn't match their postcode. ${k.closed} permanently closed stations are hidden, with a button in your results to show them.</p>`;
 }
 
 /* ---- finding places ---- */
@@ -69,6 +83,11 @@ for (const id of ['near-q', 'r-a', 'r-b']) $(id).addEventListener('input', () =>
 const OSRM = 'https://router.project-osrm.org/';
 const pt = p => p.lon.toFixed(5) + ',' + p.lat.toFixed(5);
 async function legs(a, b, items) {
+  const all = [];
+  for (let i = 0; i < items.length; i += 95) all.push(...await legsOnce(a, b, items.slice(i, i + 95)));
+  return all;
+}
+async function legsOnce(a, b, items) {
   const u = (pts, k) => `${OSRM}table/v1/driving/${pts.map(pt).join(';')}?${k}&annotations=duration,distance`;
   const S = items.map(x => x.s), n = S.length;
   const [o, r] = await Promise.all([getJSON(u([a, ...S], 'sources=0')), getJSON(u([...S, b], 'destinations=' + n))]);
@@ -78,31 +97,36 @@ async function legs(a, b, items) {
     return [t1, t2, d1, d2].some(v => v == null) ? null : { t1: t1 / 60, t: (t1 + t2) / 60, d1: d1 / 1609.34, d: (d1 + d2) / 1609.34 };
   });
 }
-const usable = () => DATA.list.filter(s => set.costco || !/costco/i.test(s.brand + s.name));
+const usable = () => DATA.list.filter(s => s.p && (set.costco || !/costco/i.test(s.brand + s.name)));
+const FAVMAX = 60;
 
 /* Near search: there and back from one point. */
 async function nearItems(o, radius) {
-  const avg = DATA.avg;
-  let it = usable().map(s => ({ s, crow: miles(o.lat, o.lon, s.lat, s.lon) })).filter(x => x.crow <= radius);
-  for (const x of it) { x.mi = x.crow * 2.6; x.min = x.mi / 28 * 60 + 1; x.arr = x.min / 2; x.est = true; }
-  const score = x => (avg - x.s.p) * set.litres / 100 - x.mi / set.mpg * L_PER_GAL * x.s.p / 100;
+  const avg = DATA.avgNow, V = veh();
+  const all = usable().map(s => ({ s, crow: miles(o.lat, o.lon, s.lat, s.lon) })).filter(x => x.crow <= Math.max(radius, set.favr));
+  for (const x of all) { x.mi = x.crow * 2.6; x.min = x.mi / 28 * 60 + 1; x.arr = x.min / 2; x.est = true; }
+  const it = all.filter(x => x.crow <= radius), favs = all.filter(x => x.crow <= set.favr && isFav(x.s)).sort((a, b) => a.crow - b.crow).slice(0, FAVMAX);
+  const score = x => (avg - x.s.p) * V.litres / 100 - x.mi / V.mpg * L_PER_GAL * x.s.p / 100;
   const keep = new Set([...it].sort((a, b) => a.crow - b.crow).slice(0, 40)); [...it].sort((a, b) => score(b) - score(a)).slice(0, 50).forEach(x => keep.add(x));
-  it = [...keep];
-  let live = false;
-  if (it.length) try { (await legs(o, o, it)).forEach((l, i) => l && Object.assign(it[i], { mi: l.d, min: l.t * set.pace, arr: l.t1 * set.pace, est: false })); live = true; } catch { }
-  return { it, live };
+  const ask = [...new Set([...keep, ...favs])];
+  let live = !ask.length;
+  if (ask.length) try { (await legs(o, o, ask)).forEach((l, i) => l && Object.assign(ask[i], { mi: l.d, min: l.t * set.pace, arr: l.t1 * set.pace, est: false })); live = true; } catch { }
+  return { it: [...keep], favs: favs.filter(x => x.mi / 2 <= set.favr), live };
 }
-/* Route search: extra miles and minutes over driving straight there. */
+/* Route search: extra miles and minutes over driving straight there. Also fetches times for the other
+   fuels' best stops, so a saved route still works when the fuel is switched with no signal. */
 async function routeItems(R, width, max) {
-  let it = corridor(usable(), R.pts, width).map(x => ({ ...x, at: x.frac * R.mi })).filter(x => !max || x.at <= max);
-  const avg = DATA.avg, score = x => (avg - x.s.p) * set.litres / 100 - x.off * .4;
-  for (const x of it) { x.mi = x.off * 2.6; x.min = x.mi / 28 * 60 + 1; x.arr = x.frac * R.min * set.pace + x.min / 2; x.est = true; }
-  const keep = new Set([...it].sort((a, b) => a.off - b.off).slice(0, 45)); [...it].sort((a, b) => score(b) - score(a)).slice(0, 45).forEach(x => keep.add(x));
-  it = [...keep]; R.legs = R.legs || {};
-  const need = it.filter(x => !R.legs[x.s.id]); let live = true;
-  if (need.length) try { (await legs(R.a, R.b, need)).forEach((l, i) => { if (l) R.legs[need[i].s.id] = [l.t1, l.t, l.d].map(v => +v.toFixed(2)); }); } catch { live = false; }
-  for (const x of it) { const l = R.legs[x.s.id]; if (l) Object.assign(x, { mi: Math.max(0, l[2] - R.mi), min: Math.max(0, l[1] - R.min) * set.pace, arr: l[0] * set.pace, est: false }); }
-  return { it, live };
+  const L = DATA.list.filter(s => set.costco || !/costco/i.test(s.brand + s.name));
+  const all = corridor(L, R.pts, Math.max(width, set.favr)).map(x => ({ ...x, at: x.frac * R.mi })).filter(x => !max || x.at <= max);
+  for (const x of all) { x.mi = x.off * 2.6; x.min = x.mi / 28 * 60 + 1; x.arr = x.frac * R.min * set.pace + x.min / 2; x.est = true; }
+  const pick = (p, n) => { const a = all.filter(x => x.off <= width && p(x.s)); return new Set([...a.sort((x, y) => x.off - y.off).slice(0, n), ...[...a].sort((x, y) => p(x.s) + x.off * .8 - p(y.s) - y.off * .8).slice(0, n)]); };
+  const it = [...pick(s => s.p, 45)], favs = all.filter(x => x.s.p && x.off <= set.favr && isFav(x.s)).sort((a, b) => a.off - b.off).slice(0, FAVMAX);
+  const spare = DATA.oldFile ? [] : [0, 1, 2].filter(f => f !== set.fuel).flatMap(f => [...pick(s => s.P[f], 45)]);
+  R.legs = R.legs || {};
+  const need = [...new Set([...it, ...favs, ...spare])].filter(x => !R.legs[x.s.id]); let live = true;
+  if (need.length) try { (await legs(R.a, R.b, need)).forEach((l, i) => { if (l) R.legs[need[i].s.id] = [l.t1, l.t, l.d].map(v => +v.toFixed(2)); }); } catch { live = ![...it, ...favs].some(x => !R.legs[x.s.id]); }
+  for (const x of all) { const l = R.legs[x.s.id]; if (l) Object.assign(x, { mi: Math.max(0, l[2] - R.mi), min: Math.max(0, l[1] - R.min) * set.pace, arr: l[0] * set.pace, est: false }); }
+  return { it, favs, live };
 }
 
 const leave = id => { const v = $(id).value; if (v === 'now') return new Date(); const d = new Date(+v); return d < new Date() ? new Date() : d; };
@@ -114,13 +138,14 @@ function fillTimes() {
 async function run(btn, fn) {
   if (busy) return;
   if (!DATA) { show('prices'); say('Load the price file first. It takes about a minute.'); return; }
+  if (needsReload()) { show('prices'); say(RELOAD); return; }
   busy = true; const t = btn.textContent; btn.disabled = true; btn.textContent = 'Working it out…'; say(''); $('out').innerHTML = ''; view = null;
   try { await fn(); } catch (e) { say(e.message || 'Something went wrong. Try again.'); } finally { busy = false; btn.disabled = false; btn.textContent = t; }
 }
 let origin = null, showGone = store.get('gone', false);
-const goNear = () => run($('near-go'), async () => {
+const goNear = again => run($('near-go'), async () => {
   let o = origin;
-  if ($('near-q').value.trim()) o = await resolve('near-q'); else if (!o || o.gps) o = await gps();
+  if (again?.lat) o = again; else if ($('near-q').value.trim()) o = await resolve('near-q'); else if (!o || o.gps) o = await gps();
   if (!o) return;
   const r = await nearItems(o, +$('near-r').value);
   const R = +$('near-r').value, gone = (DATA.gone || []).map(s => ({ s, d: miles(o.lat, o.lon, s.lat, s.lon) })).filter(x => x.d <= R).sort((a, b) => a.d - b.d);
@@ -144,32 +169,48 @@ const goRoute = () => run($('r-go'), async () => {
 function render() {
   const v = view, out = $('out'); if (!v) { out.innerHTML = ''; return; }
   out.hidden = v.kind !== tab;
-  if (!v.it.length) { out.innerHTML = '<h2>No diesel found</h2><p>Look further away and try again.</p>'; return; }
-  for (const x of v.it) { x.eta = new Date(+v.when + x.arr * 6e4); x.o = openAt(x.s, x.eta); x.swap = false; }
+  const V = veh(), F = FUELS[set.fuel];
+  for (const x of new Set([...v.it, ...v.favs])) { x.eta = new Date(+v.when + x.arr * 6e4); x.o = openAt(x.s, x.eta); x.swap = false; }
+  if (!v.it.length) { for (const x of v.favs) x.c = null; out.innerHTML = `<h2>No ${F} found</h2><p>Look further away and try again.</p>` + favSection(v, null); return; }
   const ok = v.it.filter(x => x.o.state !== 'closed'), pool = ok.length ? ok : v.it;
   const least = pool.reduce((a, b) => b.min < a.min ? b : a);
   let base = v.base && v.it.find(x => x.s.id === v.base);
-  if (!base) base = tescoFor(pool.filter(x => x.min <= least.min + 2).reduce((a, b) => b.s.p < a.s.p ? b : a), pool, set.tesco, set);
+  if (!base) base = favFor(pool.filter(x => x.min <= least.min + 2).reduce((a, b) => b.s.p < a.s.p ? b : a), pool, set.tesco, V);
   const flat = x => ({ mi: x.mi, min: x.min, p: x.s.p });
-  for (const x of v.it) x.c = compare(flat(x), flat(base), set);
+  for (const x of new Set([...v.it, ...v.favs])) x.c = compare(flat(x), flat(base), V);
   const steps = [base];
-  for (const x of ladder(ok)) { if (x === base || x.c.net < STEP) continue; const y = tescoFor(x, ok, set.tesco, set), z = y.c.net > 0 ? y : x; z.swap = z !== x; if (!steps.includes(z)) steps.push(z); }
+  for (const x of ladder(ok)) { if (x === base || x.c.net < STEP) continue; const y = favFor(x, ok, set.tesco, V), z = y.c.net > 0 ? y : x; z.swap = z !== x; if (!steps.includes(z)) steps.push(z); }
   const best = steps.reduce((a, b) => b.c.net > a.c.net ? b : a), win = best !== base;
   /* Listed as shut, but would beat every open option that takes as little time. */
   const risky = v.it.filter(x => x.o.state === 'closed' && x !== base && x.c.net >= STEP && !ok.some(y => y.min <= x.min + 1 && y.c.net >= x.c.net)).sort((a, b) => b.c.net - a.c.net).slice(0, 3);
-  const top = [...steps, ...risky].sort((a, b) => a.min - b.min), rest = v.it.filter(x => !top.includes(x)).sort((a, b) => b.c.net - a.c.net);
+  const top = [...steps, ...risky].sort((a, b) => a.min - b.min), rest = v.it.filter(x => !top.includes(x) && !v.favs.includes(x)).sort((a, b) => b.c.net - a.c.net);
   const where = v.kind === 'near' ? v.o.name : v.R.name;
-  let h = `<h2>${win ? `Best pick saves ${gbp(best.c.net)}, for ${plural(Math.max(0, Math.round(best.c.dMin)), 'extra minute')}` : `No detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
-  <p class="dim">${esc(where)}, ${set.litres} litres at ${set.mpg}mpg. Savings already take off the extra diesel you'd burn, compared with ${esc(base.s.name)}.</p>`;
+  let h = `<h2>${win ? `Best pick saves ${gbp(best.c.net)}, for ${plural(Math.max(0, Math.round(best.c.dMin)), 'extra minute')}` : `No ${F} detour beats ${esc(base.s.name)} at ${base.s.p.toFixed(1)}p`}</h2>
+  <p class="dim">${esc(where)}, ${V.litres} litres of ${F} at ${V.mpg}mpg. Savings already take off the extra fuel you'd burn, compared with ${esc(base.s.name)}.</p>`;
   if (!v.live) h += `<p class="note">Drive times are rough estimates because the route service couldn't be reached. Check the detour before you commit.</p>`;
   if (v.o?.rough || v.R?.a.rough || v.R?.b.rough) h += '<p class="note">With no signal, that place is only roughly located.</p>';
   if (v.kind === 'near' && !v.o.gps && !places.some(p => p.name === v.o.name)) h += '<div class="chips"><button data-save="place">Save this place</button></div>';
   if (v.kind === 'route' && !routes.includes(v.R)) h += '<div class="chips"><button data-save="route">Save route for offline use</button></div>';
   h += top.map(x => card(x, base, win && x === best)).join('');
+  h += favSection(v, base);
   if (rest.length) h += `<details><summary>${plural(rest.length, 'other station')}</summary>${rest.map(x => card(x, base)).join('')}</details>`;
   const n = v.gone.length;
   if (n) h += `<div class="chips"><button data-gone aria-pressed="${showGone}">${showGone ? 'Hide' : 'Show'} ${plural(n, 'permanently closed station')}</button></div>` + (showGone ? `<ul class="list dim">${v.gone.map(x => `<li><span>${esc(x.s.name)}, ${esc(x.s.city)} ${esc(x.s.pc)}</span><span>${x.d != null ? x.d.toFixed(1) + ' miles' : 'mile ' + Math.round(x.at)}</span></li>`).join('')}</ul>` : '');
   out.innerHTML = h;
+}
+/* Every favourite-brand station within its own distance, whatever the search radius. */
+function favSection(v, base) {
+  const B = esc(set.fav), F = FUELS[set.fuel]; if (!set.fav) return '';
+  const area = `within ${set.favr} miles${v.kind === 'route' ? ' of your route' : ''}`;
+  if (!v.favs.length) {
+    const any = DATA.list.some(s => s.p && isFav(s));
+    return `<h2>All ${B} ${area}</h2><p>${any ? `None selling ${F}. You can look further in Settings.` : `No ${B} in the UK price file lists ${F}.`}</p>`;
+  }
+  const byValue = v.kind === 'route' && base, L = [...v.favs].sort((a, b) => byValue ? b.c.net - a.c.net : a.s.p - b.s.p || a.min - b.min);
+  return `<h2>All ${B} ${area}</h2><p class="dim small">${byValue ? 'Best value first, counting the detour fuel' : 'Cheapest first'}. Tap one for details.</p>` + L.map(x => {
+    const shut = x.o.state === 'closed', far = v.kind === 'near' ? (x.mi / 2).toFixed(1) + ' miles' : `mile ${Math.round(x.at)}, ${x.min < 1 ? 'on route' : Math.round(x.min) + ' min detour'}`;
+    return `<details class="fav${shut ? ' off' : ''}"><summary><b>${x.s.p.toFixed(1)}</b><span>${esc(x.s.name)}</span><span class="dim">${x.est ? 'about ' : ''}${far}${shut ? ', may be closed' : ''}</span></summary>${base ? card(x, base) : `<p class="small">${esc([x.s.a1, x.s.city, x.s.pc].filter(Boolean).join(', '))}. ${esc(x.o.text)}</p>`}</details>`;
+  }).join('') + (L.length === FAVMAX ? `<p class="dim small">Showing the nearest ${FAVMAX}.</p>` : '');
 }
 function card(x, base, best) {
   const { s, c } = x, isB = x === base, shut = x.o.state === 'closed', m = Math.round(c.dMin), v = view;
@@ -177,18 +218,19 @@ function card(x, base, best) {
   const net = isB ? 'Easiest stop: others are compared with this' : c.net >= .005 ? `Saves ${gbp(c.net)}, ${time}` : `Costs ${gbp(c.net)} more, ${time}`;
   const spot = v.kind === 'near' ? `${(x.mi / 2).toFixed(1)} miles away` : `${Math.round(x.at)} miles into the trip, ${x.min < 1 ? 'on your route' : Math.round(x.min) + ' min detour'}`;
   const tags = [[1, 'Motorway services'], [8, 'Toilets'], [16, 'Water'], [64, 'AdBlue pump']].filter(t => s.fl & t[0]).map(t => t[1]);
-  if (isTesco(s)) tags.unshift('Clubcard points');
+  if (norm(s.brand).includes(' tesco ')) tags.unshift('Clubcard points');
   if (/costco/i.test(s.brand + s.name)) tags.unshift('Costco members only');
   const dest = encodeURIComponent([s.name, s.a1, s.city, s.pc].filter(Boolean).join(', '));
   const title = s.brand && !s.name.toLowerCase().includes(s.brand.toLowerCase()) ? s.brand + ', ' + s.name : s.name;
   return `<article class="st${shut ? ' shut' : ''}${best ? ' best' : ''}"><div class="sign"><b>${s.p.toFixed(1)}</b><span>pence/litre</span></div><div class="body">
   <h3>${esc(title)}</h3><p class="net${c.net < -.005 ? ' bad' : ''}"${isB ? ' style="font-size:16px"' : ''}>${net}</p>
   ${shut ? `<p class="shutline">May be closed when you arrive at ${clock(x.eta)}. Ring first.</p>` : ''}
-  ${x.swap ? '<p class="small"><b>Picked for your Clubcard:</b> another stop is only slightly cheaper.</p>' : ''}
+  ${x.swap ? '<p class="small"><b>Picked as your favourite brand:</b> another stop is only slightly cheaper.</p>' : ''}
   <p class="small">${esc(x.o.text)}${shut ? '' : `. You'd arrive about ${clock(x.eta)}`}${x.o.soon ? '. <b>Cutting it fine</b>' : ''}</p>
   <p class="small dim">${esc(s.city)}, ${x.est ? 'roughly ' : ''}${spot}</p>
   <details><summary>Details and directions</summary>
-  ${isB ? '' : `<p class="small">At the pump: ${c.pump >= 0 ? 'saves' : 'costs'} ${gbp(c.pump)}${c.pump >= 0 ? '' : ' more'}. ${c.dMi >= 0 ? 'Extra' : 'Less'} driving: ${Math.abs(c.dMi).toFixed(1)} miles, ${gbp(c.fuel)} of diesel.${c.hour ? ` That's like earning ${gbp(c.hour)} an hour for the extra time.` : ''}</p>`}
+  ${isB ? '' : `<p class="small">At the pump: ${c.pump >= 0 ? 'saves' : 'costs'} ${gbp(c.pump)}${c.pump >= 0 ? '' : ' more'}. ${c.dMi >= 0 ? 'Extra' : 'Less'} driving: ${Math.abs(c.dMi).toFixed(1)} miles, ${gbp(c.fuel)} of fuel.${c.hour ? ` That's like earning ${gbp(c.hour)} an hour for the extra time.` : ''}</p>`}
+  ${set.fuel === 1 && s.P?.[0] ? `<p class="small">Standard diesel here: ${s.P[0].toFixed(1)}p, so premium adds ${gbp((s.p - s.P[0]) * set.litres / 100)} a fill.</p>` : ''}
   <p class="small">${esc([s.a1, s.city, s.pc].filter(Boolean).join(', '))}</p>${tags.length ? `<p class="small">${tags.join(', ')}</p>` : ''}${s.ts ? `<p class="small dim">Station last updated ${ago(s.ts)}</p>` : ''}
   <div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest}">Directions</a>${s.tel ? `<a class="btn" href="tel:${esc(s.tel.replace(/[^\d+]/g, ''))}">Call</a>` : ''}${isB ? '' : `<button data-base="${esc(s.id)}">Compare others with this</button>`}</div></details></div></article>`;
 }
@@ -215,17 +257,34 @@ function show(t) {
   $('out').hidden = !(view && view.kind === t); say(''); fillTimes(); scrollTo(0, 0);
 }
 document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); };
-$('near-go').onclick = goNear; $('r-go').onclick = goRoute;
+$('near-go').onclick = () => goNear(); $('r-go').onclick = goRoute;
 $('near-q').onkeydown = e => { if (e.key === 'Enter') goNear(); }; $('near-q').addEventListener('input', chips);
 $('r-b').onkeydown = e => { if (e.key === 'Enter') goRoute(); };
 $('r-gps').onclick = async () => { say('Finding you…'); try { const p = await gps(); $('r-a').value = p.name; chosen['r-a'] = { q: p.name, p }; say(''); } catch (e) { say(e.message); } };
-for (const k of ['mpg', 'litres', 'pace']) { $(k).value = set[k]; $(k).onchange = () => { const v = +$(k).value, lim = { mpg: [10, 100], litres: [5, 150], pace: [1, 2] }[k]; if (!(v >= lim[0] && v <= lim[1])) { $(k).value = set[k]; say(`Enter a number from ${lim[0]} to ${lim[1]}.`); return; } say(''); set[k] = v; store.set('set', set); if (k === 'pace') view = null; render(); }; }
+for (const k of ['mpg', 'litres', 'cmpg', 'clitres', 'pace']) { $(k).value = set[k]; $(k).onchange = () => { const v = +$(k).value, lim = { mpg: [10, 100], litres: [5, 150], cmpg: [10, 100], clitres: [5, 150], pace: [1, 2] }[k]; if (!(v >= lim[0] && v <= lim[1])) { $(k).value = set[k]; say(`Enter a number from ${lim[0]} to ${lim[1]}.`); return; } say(''); set[k] = v; store.set('set', set); if (k === 'pace') view = null; render(); }; }
+function brands() {
+  const n = {}, names = {};
+  for (const s of DATA?.list || []) if (s.brand) { const k = norm(s.brand).trim(); n[k] = (n[k] || 0) + 1; names[k] = names[k] || s.brand; }
+  const L = Object.keys(n).filter(k => n[k] >= 25).map(k => names[k]);
+  for (const b of DATA ? [set.fav] : [set.fav, 'Asda', 'BP', 'Esso', 'Morrisons', "Sainsbury's", 'Shell', 'Tesco', 'Texaco']) if (b && !L.some(x => norm(x) === norm(b))) L.push(b);
+  $('fav').innerHTML = '<option value="">None</option>' + L.sort((a, b) => a.localeCompare(b)).map(b => `<option${norm(b) === norm(set.fav) ? ' selected' : ''}>${esc(b)}</option>`).join('');
+}
+$('fav').onchange = () => { set.fav = $('fav').value; store.set('set', set); view = null; };
+$('favr').value = set.favr; $('favr').onchange = () => { set.favr = +$('favr').value; store.set('set', set); view = null; };
+const fuelButtons = () => document.querySelectorAll('#fuel button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === set.fuel));
+$('fuel').onclick = e => {
+  const b = e.target.closest('button'); if (!b || busy || +b.dataset.f === set.fuel) return;
+  set.fuel = +b.dataset.f; store.set('set', set); fuelButtons(); useFuel();
+  const old = view; view = null; $('out').innerHTML = ''; say('');
+  if (needsReload()) say(RELOAD);
+  else if (old?.kind === tab) old.kind === 'near' ? goNear(old.o) : goRoute();
+};
 $('tesco').value = set.tesco; $('tesco').onchange = () => { set.tesco = +$('tesco').value; store.set('set', set); render(); };
 $('costco').checked = set.costco; $('costco').onchange = () => { set.costco = $('costco').checked; store.set('set', set); view = null; };
 $('pick').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = $('file').files[0]; if (!f) return; say('Reading the file…'); await new Promise(r => setTimeout(r, 30));
-  try { const d = loadStations(await f.text()); DATA = d; view = null; $('out').innerHTML = ''; showAge(); say(''); try { await dbPut('data', d); navigator.storage?.persist?.(); say('Prices loaded. You can now search, even with no signal.'); } catch { say('Prices loaded for now, but your phone would not store them for offline use.'); } }
+  try { const raw = await f.text(), d = loadStations(raw); DATA = d; view = null; $('out').innerHTML = ''; useFuel(); brands(); showAge(); say(''); try { await dbPut('data', d); await dbPut('raw', raw); navigator.storage?.persist?.(); say('Prices loaded. You can now search, even with no signal.'); } catch { say('Prices loaded for now, but your phone would not store them for offline use.'); } }
   catch (e) { say(e.message + ' Your previous prices are unchanged.'); }
   $('file').value = '';
 };
@@ -251,7 +310,8 @@ $('upd').onclick = async () => {
 (async () => {
   chips(); fillTimes();
   try { DATA = await dbGet('data') || null; } catch { }
-  showAge(); show(DATA ? 'near' : 'prices');
+  if (DATA && DATA.schema !== SCHEMA) try { const raw = await dbGet('raw'); if (raw) { DATA = loadStations(raw); await dbPut('data', DATA); } } catch { }
+  useFuel(); brands(); fuelButtons(); showAge(); show(DATA ? 'near' : 'prices');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { showAge(); fillTimes(); } });

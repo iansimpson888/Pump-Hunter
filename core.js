@@ -51,6 +51,7 @@ function hours(o, c, all) {
   return [a, b === 0 ? 1440 : b];
 }
 
+const SCHEMA = 4; /* raise when loadStations keeps something new; the stored CSV is then read again */
 function loadStations(text) {
   const rows = parseCSV(text);
   if (rows.length < 2) throw Error('That file is empty or is not a CSV.');
@@ -60,7 +61,7 @@ function loadStations(text) {
     id: col('node_id'), name: col('trading_name'), brand: col('brand_name'), mway: col('is_motorway_service_station'),
     sup: col('is_supermarket_service_station'), tel: col('public_phone_number'), temp: col('temporary_closure'),
     perm: col('permanent_closure'), pc: col('postcode'), a1: col('address_line_1'), city: col('city'), country: col('country'),
-    lat: col('latitude'), lon: col('longitude'), price: col('fuel_price.b7s', 'b7s', 'b7_standard', 'fuel_price.b7_standard'),
+    lat: col('latitude'), lon: col('longitude'), price: col('fuel_price.b7s', 'b7s', 'b7_standard', 'fuel_price.b7_standard'), prem: col('fuel_price.b7p', 'b7p', 'b7_premium', 'fuel_price.b7_premium'), e10: col('fuel_price.e10', 'e10'),
     upd: col('latest_update_timestamp', 'forecourt_update_timestamp'), wc: col('customer_toilets'), water: col('water_filling'),
     f24: col('twenty_four_hour_fuel'), ad: col('adblue_pumps')
   };
@@ -68,36 +69,38 @@ function loadStations(text) {
   const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'bank_holiday'].map(d =>
     ['open_time', 'close_time', 'is_24_hours'].map(k => head.findIndex(h => h.includes('.' + d + '.') && h.endsWith(k))));
   const g = (r, i) => i < 0 ? '' : (r[i] || '').trim();
-  const list = [], gone = [], skipped = { nodiesel: 0, closed: 0, place: 0, price: 0 };
+  const list = [], gone = [], skipped = { nofuel: 0, closed: 0, place: 0, price: 0 };
   let asOf = 0;
   for (let n = 1; n < rows.length; n++) {
     const r = rows[n], ts = Date.parse(g(r, c.upd).replace(/\s*\(.*\)/, '')) || 0;
     if (ts > asOf && ts < Date.now() + 864e5) asOf = ts;
     const lat = parseFloat(g(r, c.lat)), lon = parseFloat(g(r, c.lon)), inUK = lat > 49 && lat < 61.5 && lon > -8.7 && lon < 2.2;
     if (yes(g(r, c.perm))) { skipped.closed++; if (inUK) gone.push({ name: nice(g(r, c.name)), brand: nice(g(r, c.brand)), city: nice(g(r, c.city)), pc: g(r, c.pc).toUpperCase(), lat, lon }); continue; }
-    const raw = g(r, c.price), p = cleanPrice(raw);
-    if (p === null) { if (parseFloat(raw.replace(/[^0-9.]/g, ''))) skipped.price++; else skipped.nodiesel++; continue; }
+    const P = [c.price, c.prem, c.e10].map(i => { const raw = g(r, i), v = cleanPrice(raw); if (v === null && parseFloat(raw.replace(/[^0-9.]/g, ''))) skipped.price++; return v || 0; });
+    if (!P.some(Boolean)) { skipped.nofuel++; continue; }
     if (!inUK) { skipped.place++; continue; }
     const f = (i, bit) => yes(g(r, i)) ? bit : 0;
     list.push({
-      id: g(r, c.id) || 'r' + n, name: nice(g(r, c.name)), brand: nice(g(r, c.brand)), pc: g(r, c.pc).toUpperCase(),
-      a1: nice(g(r, c.a1)), city: nice(g(r, c.city)), scot: /scotland/i.test(g(r, c.country)), tel: g(r, c.tel), lat, lon, p, ts,
+      id: g(r, c.id) || 'r' + n, name: nice(g(r, c.name)).replace(/\s*-\s*Petrol Filling Station$/, ''), brand: nice(g(r, c.brand)), pc: g(r, c.pc).toUpperCase(),
+      a1: nice(g(r, c.a1)), city: nice(g(r, c.city)), scot: /scotland/i.test(g(r, c.country)), tel: g(r, c.tel), lat, lon, p: P[0], P, ts,
       fl: f(c.mway, 1) | f(c.sup, 2) | f(c.temp, 4) | f(c.wc, 8) | f(c.water, 16) | f(c.f24, 32) | f(c.ad, 64),
       h: days.map(d => hours(g(r, d[0]), g(r, d[1]), g(r, d[2])))
     });
   }
-  if (!list.length) throw Error('No stations with a diesel price were found in that file.');
+  if (!list.some(s => s.P[0])) throw Error('No stations with a diesel price were found in that file.');
   /* Drop prices far from the norm, and pins far from the other stations sharing their postcode district. */
-  const mid = median(list.map(s => s.p)), groups = {};
+  const mids = [0, 1, 2].map(i => median(list.map(s => s.P[i]).filter(Boolean)) || 0), groups = {};
   const out = s => s.pc.replace(/\s*\d[A-Z]{2}$/, '');
   for (const s of list) (groups[out(s)] = groups[out(s)] || []).push(s);
   const good = list.filter(s => {
-    if (s.p < mid * .75 || s.p > mid * 1.5) { skipped.price++; return false; }
+    s.P = s.P.map((v, i) => { if (v && (v < mids[i] * .75 || v > mids[i] * 1.5)) { skipped.price++; return 0; } return v; });
+    s.p = s.P[0];
+    if (!s.P.some(Boolean)) return false;
     const G = groups[out(s)];
     if (out(s) && G.length >= 3 && miles(s.lat, s.lon, median(G.map(x => x.lat)), median(G.map(x => x.lon))) > 40) { skipped.place++; return false; }
     return true;
   });
-  return { list: good, gone, asOf, loadedAt: Date.now(), skipped, avg: good.reduce((t, s) => t + s.p, 0) / good.length };
+  return { schema: SCHEMA, list: good, gone, asOf, loadedAt: Date.now(), skipped, avgs: [0, 1, 2].map(i => { const a = good.map(s => s.P[i]).filter(Boolean); return a.length ? a.reduce((t, v) => t + v, 0) / a.length : 0; }) };
 }
 
 const HOL = new Set(('2026-01-01 2026-04-03 2026-04-06 2026-05-04 2026-05-25 2026-08-31 2026-12-25 2026-12-26 2026-12-28 ' +
@@ -140,13 +143,14 @@ function ladder(list) {
     if (x.c.net >= best + STEP) { res.push(x); best = x.c.net; }
   return res.filter((x, i) => !res.slice(i + 1).some(y => y.min - x.min < 1));
 }
-const isTesco = s => /\btesco\b/i.test(s.brand + ' ' + s.name);
-/* The Tesco to use in place of x: at most 2 minutes longer and `margin` pounds worse a fill. */
-function tescoFor(x, list, margin, set) {
-  if (!margin || isTesco(x.s)) return x;
+const norm = t => ' ' + String(t || '').toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+const isBrand = (s, b) => !!b && (norm(s.brand).includes(norm(b)) || norm(s.name).includes(norm(b)));
+/* The favourite-brand station to use in place of x: at most 2 minutes longer and `margin` pounds worse a fill. */
+function favFor(x, list, margin, set) {
+  if (!margin || !set.fav || isBrand(x.s, set.fav)) return x;
   let r = x, top = -Infinity;
   for (const y of list) {
-    if (!isTesco(y.s) || y.min > x.min + 2) continue;
+    if (!isBrand(y.s, set.fav) || y.min > x.min + 2) continue;
     const n = compare({ mi: y.mi, min: y.min, p: y.s.p }, { mi: x.mi, min: x.min, p: x.s.p }, set).net;
     if (n >= -margin - 1e-9 && n > top) { r = y; top = n; }
   }
@@ -184,4 +188,4 @@ function corridor(list, pts, width) {
   }
   return res;
 }
-if (typeof module !== 'undefined') module.exports = { parseCSV, cleanPrice, hours, loadStations, openAt, compare, ladder, tescoFor, isTesco, decodeLine, thin, corridor, miles, nice };
+if (typeof module !== 'undefined') module.exports = { parseCSV, cleanPrice, hours, loadStations, openAt, compare, ladder, favFor, isBrand, norm, decodeLine, thin, corridor, miles, nice };
