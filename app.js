@@ -1,4 +1,4 @@
-const VERSION = 14, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 15, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -271,6 +271,7 @@ function card(x, base, open) {
 $('out').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mode) { mode = b.dataset.mode; store.set('mode', mode); render(); return; }
+  if (b.dataset.pin) { if (view.pins) togglePin(view, b.dataset.pin); return; }
   if ('whole' in b.dataset) { rMap.fitBounds(rWhole, { padding: [24, 24] }); return; }
   if (b.dataset.fav && mode === 'map') { const x = view.favs.find(x => x.s.id === b.dataset.fav); if (view.pins) { pickOnMap(view, x, view.cmp); $('mapslot').scrollIntoView({ block: 'nearest' }); } return; }
   if (b.dataset.fav) {

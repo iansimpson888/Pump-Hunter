@@ -9,9 +9,23 @@ function grade(x, top) {
   const behind = top - x.c.net, unsure = x.o.state === 'closed' || (x.s.fl & 128 && set.fuel < 2);
   return behind <= GOOD ? (unsure ? 'fair' : 'good') : behind <= FAIR ? 'fair' : 'dear';
 }
+/* Which kinds of pin are switched on. A favourite shows if its own pill or its colour's pill is on;
+   anything that may be closed also needs the closed pill. The chosen station always shows. */
+const pinsOn = { good: true, fair: true, dear: true, fav: true, shut: true, ...store.get('pins', {}) };
+const pinShows = (v, id, k) => id === v.sel || ((pinsOn[k.g] || (k.fav && pinsOn.fav)) && (!k.shut || pinsOn.shut));
+function drawPills(v) {
+  const all = [...v.kinds.values()], n = f => all.filter(f).length;
+  const P = [['good', 'Best', n(k => k.g === 'good')], ['fair', 'Reasonable', n(k => k.g === 'fair')], ['dear', 'Dearer', n(k => k.g === 'dear')],
+    ...(set.fav ? [['fav', '\u2605 ' + set.fav, n(k => k.fav)]] : []), ['shut', 'May be closed', n(k => k.shut)]];
+  $('pills').innerHTML = P.filter(p => p[2]).map(([k, t, c]) => `<button data-pin="${k}" class="pill ${k}" aria-pressed="${!!pinsOn[k]}"${k === 'fav' ? ' ' + paintPill() : ''}>${esc(t)} ${c}</button>`).join('');
+}
+const paintPill = () => { const c = favColour(); return `style="--g:${c[0]};--gt:${c[1]}"`; };
+function showPins(v) { for (const [id, m] of v.pins) { const on = pinShows(v, id, v.kinds.get(id)); if (on !== rPins.hasLayer(m)) on ? m.addTo(rPins) : rPins.removeLayer(m); } markPin(v); }
+const markPin = v => { for (const [id, m] of v.pins) m.getElement()?.classList.toggle('sel', id === v.sel); };
+function togglePin(v, k) { pinsOn[k] = !pinsOn[k]; store.set('pins', pinsOn); document.querySelector(`[data-pin="${k}"]`)?.setAttribute('aria-pressed', pinsOn[k]); showPins(v); }
 const modeButtons = () => `<div class="seg" role="group" aria-label="View"><button data-mode="list" aria-pressed="${mode === 'list'}">List</button><button data-mode="map" aria-pressed="${mode === 'map'}">Map</button></div>`;
-const mapSlot = () => `<div id="mapslot"></div><p class="small dim key"><i class="k good"></i>Best<i class="k fair"></i>Reasonable<i class="k dear"></i>Dearer</p>
-  <div id="mapcard"></div><p id="mapmsg" class="small" role="status"></p><p class="dim small">Colours count the pump price and the fuel to get there: best is within 50p a fill of the top choice, reasonable is within £2. Tap a pin to see the drive in orange. Times already allow for faster and slower roads, but not live traffic.</p>`;
+const mapSlot = () => `<div id="pills" role="group" aria-label="Stations to show"></div><div id="mapslot"></div>
+  <div id="mapcard"></div><p id="mapmsg" class="small" role="status"></p><p class="dim small">Colours count the pump price and the fuel to get there: best is within 50p a fill of the top choice, reasonable is within £2. Tap a pin to see the drive in orange, or a pill to show or hide that kind. Times already allow for faster and slower roads, but not live traffic.</p>`;
 
 async function drawResults(v, base, best) {
   const me = ++rRun, slot = $('mapslot'); slot.append(rBox);
@@ -22,14 +36,15 @@ async function drawResults(v, base, best) {
   const items = [...new Set([...v.it, ...v.favs])], sure = v.it.filter(x => x.o.state !== 'closed' && !(x.s.fl & 128 && set.fuel < 2));
   const top = Math.max(...(sure.length ? sure : items).map(x => x.c.net)), start = v.kind === 'near' ? v.o : v.R.a;
   if (v.kind === 'route') L.polyline(v.R.pts, { color: '#0b4ea2', weight: 4, opacity: .55, interactive: false }).addTo(rPins);
-  v.pins = new Map();
+  v.pins = new Map(); v.kinds = new Map();
   /* Dearest first, so the good ones sit on top. */
   for (const x of items.sort((a, b) => a.c.net - b.c.net)) {
     const g = grade(x, top), label = g !== 'dear' || isFav(x.s);
     const m = L.marker([x.s.lat, x.s.lon], { title: `${x.s.name}, ${x.s.p.toFixed(1)}p`, zIndexOffset: { good: 2000, fair: 1000, dear: 0 }[g],
       icon: L.divIcon({ className: `pp ${g}${label ? '' : ' dot'}${x.o.state === 'closed' ? ' shut' : ''}`, html: label ? (isFav(x.s) ? '\u2605 ' : '') + x.s.p.toFixed(1) : '', iconSize: label ? [isFav(x.s) ? 64 : 50, 26] : [16, 16] }) });
-    m.on('click', () => pickOnMap(v, x, base)).addTo(rPins); v.pins.set(x.s.id, m);
+    m.on('click', () => pickOnMap(v, x, base)); v.pins.set(x.s.id, m); v.kinds.set(x.s.id, { g, fav: isFav(x.s), shut: x.o.state === 'closed' });
   }
+  drawPills(v);
   const dot = (p, c) => L.marker([p.lat, p.lon], { title: p.name, interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: c, iconSize: [18, 18] }) }).addTo(rPins);
   dot(start, 'me'); if (v.kind === 'route') dot(v.R.b, 'me end');
   rWhole = L.latLngBounds(v.kind === 'route' ? v.R.pts : [[start.lat, start.lon], ...v.it.map(x => [x.s.lat, x.s.lon])]);
@@ -42,7 +57,7 @@ const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 async function pickOnMap(v, x, base) {
   const me = ++rRun, late = () => me !== rRun || view !== v || !$('mapcard'), msg = t => { $('mapmsg').innerHTML = t; };
   v.sel = x.s.id; $('mapcard').innerHTML = card(x, base); rPath?.remove(); rPath = L.layerGroup().addTo(rMap);
-  for (const [id, m] of v.pins) m.getElement()?.classList.toggle('sel', id === x.s.id);
+  showPins(v);
   document.querySelectorAll('.strip button').forEach(b => b.setAttribute('aria-pressed', b.dataset.fav === x.s.id));
   msg('Drawing the drive…');
   const here = L.latLng(x.s.lat, x.s.lon), road = async (...p) => { const j = await getJSON(`${OSRM}route/v1/driving/${p.map(pt).join(';')}?overview=full&geometries=polyline`); if (j?.code !== 'Ok') throw 0; return j.routes[0]; };
