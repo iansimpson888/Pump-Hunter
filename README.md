@@ -12,7 +12,7 @@ Finds diesel, premium diesel or unleaded near you, near a saved place or along a
 
 ## Load prices
 
-Download the CSV from the GOV.UK Fuel Finder page (linked in the app's Prices tab), then choose it in the app.
+A daily GitHub job (`.github/workflows/prices.yml`) builds the price file with `scripts/build_prices.py` and puts it on the `prices` branch. The app downloads it when opened. You can also load the CSV from the GOV.UK Fuel Finder page by hand in the Prices tab.
 
 ## Updating the app
 
@@ -28,4 +28,4 @@ Prices, saved places, routes and settings stay on the phone. With a signal, sear
 
 ## Credits
 
-Prices: UK Government Fuel Finder (Open Government Licence v3.0). Routes: OSRM, (c) OpenStreetMap contributors. Font: Overpass (see FONT-LICENSE.txt).
+Contains public sector information licensed under the Open Government Licence v3.0. Data via [fuelpricetoday.co.uk](https://fuelpricetoday.co.uk/data). Routes: OSRM, (c) OpenStreetMap contributors. Font: Overpass (see FONT-LICENSE.txt).

@@ -1,4 +1,4 @@
-const VERSION = 7, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
+const VERSION = 8, RELEASED = '26 December 2026'; /* keep VERSION in step with sw.js */
 const $ = i => document.getElementById(i);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dd-' + k, JSON.stringify(v)); } catch { say('Your phone would not save that. Its storage may be full.'); } } };
@@ -34,7 +34,7 @@ function showAge() {
   if (!DATA) { $('age').textContent = 'No prices loaded yet'; $('data').innerHTML = ''; return; }
   const t = DATA.asOf || DATA.loadedAt, old = Date.now() - t > 36 * 36e5, k = DATA.skipped;
   $('age').textContent = `Prices from ${ago(t)}` + (old ? '. Refresh before relying on them' : '');
-  $('data').innerHTML = `<h2>${DATA.list.length.toLocaleString('en-GB')} stations loaded</h2><p>UK average: ${DATA.avgs ? DATA.avgs.map((a, i) => FUELS[i] + ' ' + a.toFixed(1) + 'p').join(', ') : 'diesel ' + DATA.avg.toFixed(1) + 'p'}. Latest update in the file: ${new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
+  $('data').innerHTML = `<h2>${DATA.list.length.toLocaleString('en-GB')} stations loaded</h2><p>${DATA.src === 'auto' ? 'Downloaded automatically.' : 'From a file you loaded.'} UK average: ${DATA.avgs ? DATA.avgs.map((a, i) => FUELS[i] + ' ' + a.toFixed(1) + 'p').join(', ') : 'diesel ' + DATA.avg.toFixed(1) + 'p'}. Latest update in the file: ${new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
   <p class="dim small">Left out: ${k.nofuel ?? k.nodiesel} stations with none of these fuels, ${k.price} unbelievable prices, ${k.place} stations with a map position that doesn't match their postcode. ${k.mixed ? `${k.mixed} stations seem to have standard and premium diesel mixed up, so they are corrected and marked. ` : ''}${k.closed} permanently closed stations are hidden, with a button in your results to show them.</p>`;
 }
 
@@ -147,7 +147,7 @@ function fold(kind, shut) {
 for (const k of ['near', 'route']) $(k + '-fold').onclick = () => { fold(k, false); $(k + '-form').querySelector('button,input').focus(); };
 async function run(btn, fn) {
   if (busy) return;
-  if (!DATA) { show('prices'); say('Load the price file first. It takes about a minute.'); return; }
+  if (!DATA) { show('prices'); say(fetching ? 'Prices are still downloading. Try again in a moment.' : 'Get the prices first.'); return; }
   if (needsReload()) { show('prices'); say(RELOAD); return; }
   busy = true; const t = btn.textContent; btn.disabled = true; btn.textContent = 'Working it out…'; say('Working it out…'); $('out').innerHTML = ''; view = null;
   try { await fn(); if ($('msg').textContent === 'Working it out…') say(''); if (view) { fold(view.kind, true); if (view.kind === tab) scrollTo(0, 0); } else fold(tab === 'route' ? 'route' : 'near', false); } catch (e) { fold(tab === 'route' ? 'route' : 'near', false); say(e.message || 'Something went wrong. Try again.'); } finally { busy = false; btn.disabled = false; btn.textContent = t; }
@@ -215,6 +215,7 @@ const BRANDS = {
   esso: ['#0c479d', '#fff', '#fff'], morrisons: ['#00563f', '#fff', '#ffd500'], sainsburys: ['#f06c00', '#111', '#111'], texaco: ['#c8102e', '#fff', '#fff'],
   jet: ['#ffd100', '#0b2c6b', '#0b2c6b'], gulf: ['#f36f21', '#0b1f4b', '#0b1f4b'], costco: ['#c8102e', '#fff', '#fff'], applegreen: ['#a4c639', '#111', '#111'],
   'co op': ['#00b1e7', '#111', '#111'], 'circle k': ['#d3222a', '#fff', '#fff'], maxol: ['#00338d', '#fff', '#fff'], spar: ['#c8102e', '#fff', '#fff'],
+  'co operative': ['#00b1e7', '#111', '#111'], total: ['#d9272e', '#fff', '#fff'],
   totalenergies: ['#d9272e', '#fff', '#fff'], murco: ['#b5121b', '#fff', '#ffd500'], 'welcome break': ['#4b2e83', '#fff', '#fff'], valero: ['#005a8b', '#fff', '#ffd500']
 };
 const GREEN = ['#1b7f3b', '#fff', '#fff'], GOLD = ['#f2b600', '#111', '#111'];
@@ -263,7 +264,7 @@ function card(x, base, open) {
   ${p(!isB, `${Math.abs(c.pump) < .005 ? 'Same price at the pump' : `At the pump: ${c.pump > 0 ? 'saves' : 'costs'} ${gbp(c.pump)}${c.pump > 0 ? '' : ' more'}`}. ${c.dMi >= 0 ? 'Extra' : 'Less'} driving: ${Math.abs(c.dMi).toFixed(1)} miles, ${gbp(c.fuel)} of fuel.${c.hour ? ` That's like earning ${gbp(c.hour)} an hour for the extra time.` : ''}`)}
   ${p(v.kind === 'route', x.min < 1 ? 'On your route.' : `${plural(Math.round(x.min), 'minute')} off your route in all.`)}
   ${p(set.fuel === 1 && s.P?.[0], `Standard diesel here: ${(s.P?.[0] || 0).toFixed(1)}p, so premium adds ${gbp((s.p - (s.P?.[0] || 0)) * set.litres / 100)} a fill.`)}
-  ${p(1, esc([s.a1, s.city, s.pc].filter(Boolean).join(', ')))}${p(tags.length, tags.join(', '))}${p(s.ts, `<span class="dim">Station last updated ${ago(s.ts)}</span>`)}
+  ${p(1, esc([s.a1, s.city, s.pc].filter(Boolean).join(', ')))}${p(tags.length, tags.join(', '))}${p(s.ts, `<span class="dim">Last price update ${ago(s.ts)}</span>`)}
   <div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest}">Directions</a>${s.tel ? `<a class="btn" href="tel:${esc(s.tel.replace(/[^\d+]/g, ''))}">Call</a>` : ''}${isB ? '' : `<button data-base="${esc(s.id)}">Compare others with this</button>`}</div></div></details>`;
 }
 $('out').onclick = e => {
@@ -323,9 +324,39 @@ $('fuel').onclick = e => {
 $('tesco').value = set.tesco; $('tesco').onchange = () => { set.tesco = +$('tesco').value; store.set('set', set); render(); };
 $('costco').checked = set.costco; $('costco').onchange = () => { set.costco = $('costco').checked; store.set('set', set); view = null; };
 $('pick').onclick = () => $('file').click();
+/* Take on a new price file. A search already on screen stays until the next one. */
+async function install(raw, src) {
+  const d = loadStations(raw); d.src = src;
+  DATA = d; if (src === 'file') { view = null; $('out').innerHTML = ''; }
+  useFuel(); brands(); showAge();
+  try { await dbPut('data', d); await dbPut('raw', raw); navigator.storage?.persist?.(); return true; } catch { return false; }
+}
+/* The daily job on GitHub leaves the prices here. meta.json is tiny, so checking costs next to nothing. */
+const FEED = 'https://raw.githubusercontent.com/iansimpson888/Pump-Hunter/prices/';
+let checked = 0, fetching = false;
+async function autoPrices(asked) {
+  if (fetching || (!asked && Date.now() - checked < 18e5)) return;
+  fetching = true; $('get').disabled = true;
+  const m = x => { $('get-msg').textContent = x; }; m('Checking for newer prices…');
+  try {
+    const r = await fetch(FEED + 'meta.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0;
+    const meta = await r.json(), at = Date.parse(meta.asOf); checked = Date.now();
+    if (DATA?.avgs && at <= DATA.asOf) m('You have the latest prices.');
+    else {
+      m('Downloading prices…');
+      const p = await fetch(FEED + 'prices.csv?v=' + at); if (!p.ok) throw 0;
+      const raw = await p.text(); while (busy) await new Promise(ok => setTimeout(ok, 200));
+      const first = !DATA; await install(raw, 'auto'); m('Prices are up to date.');
+      if (first && tab === 'prices') show('near');
+    }
+  } catch { m(navigator.onLine ? 'Could not get prices just now. The app will try again later.' : 'No signal. Using the prices already on your phone.'); }
+  fetching = false; $('get').disabled = false;
+}
+$('get').onclick = () => autoPrices(true);
+addEventListener('online', () => autoPrices());
 $('file').onchange = async () => {
   const f = $('file').files[0]; if (!f) return; say('Reading the file…'); await new Promise(r => setTimeout(r, 30));
-  try { const raw = await f.text(), d = loadStations(raw); DATA = d; view = null; $('out').innerHTML = ''; useFuel(); brands(); showAge(); say(''); try { await dbPut('data', d); await dbPut('raw', raw); navigator.storage?.persist?.(); say('Prices loaded. You can now search, even with no signal.'); } catch { say('Prices loaded for now, but your phone would not store them for offline use.'); } }
+  try { say(await install(await f.text(), 'file') ? 'Prices loaded. You can now search, even with no signal.' : 'Prices loaded for now, but your phone would not store them for offline use.'); }
   catch (e) { say(e.message + ' Your previous prices are unchanged.'); }
   $('file').value = '';
 };
@@ -351,8 +382,8 @@ $('upd').onclick = async () => {
 (async () => {
   chips(); fillTimes();
   try { DATA = await dbGet('data') || null; } catch { }
-  if (DATA && DATA.schema !== SCHEMA) try { const raw = await dbGet('raw'); if (raw) { DATA = loadStations(raw); await dbPut('data', DATA); } } catch { }
-  useFuel(); brands(); fuelButtons(); showAge(); show(DATA ? 'near' : 'prices');
+  if (DATA && DATA.schema !== SCHEMA) try { const raw = await dbGet('raw'); if (raw) { const src = DATA.src; DATA = loadStations(raw); DATA.src = src; await dbPut('data', DATA); } } catch { }
+  useFuel(); brands(); fuelButtons(); showAge(); show(DATA ? 'near' : 'prices'); autoPrices();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { showAge(); fillTimes(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { showAge(); fillTimes(); autoPrices(); } });

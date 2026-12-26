@@ -1,0 +1,45 @@
+# Fetches the day's fuel prices and puts them on the "prices" branch, where the app reads them.
+# That branch only ever holds one commit, so the repository does not grow.
+name: Daily fuel prices
+on:
+  schedule:
+    - cron: '23 1 * * *'   # the source refreshes just after midnight
+    - cron: '23 5 * * *'   # second try; does nothing if the first one worked
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/build_prices.py', '.github/workflows/prices.yml']
+permissions:
+  contents: write
+  actions: write
+concurrency: prices
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the price file
+        run: |
+          git fetch -q --depth 1 origin prices && git show FETCH_HEAD:meta.json > prev.json || rm -f prev.json
+          # After a change to the script itself, always rebuild.
+          [ "${{ github.event_name }}" = push ] && rm -f prev.json
+          python3 scripts/build_prices.py out prev.json
+      - name: Publish
+        run: |
+          [ -f out/prices.csv ] || exit 0
+          cp .git/config /tmp/gitconfig
+          cd out
+          git init -q -b prices
+          cp /tmp/gitconfig .git/config
+          git config user.name "price-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add prices.csv meta.json
+          git commit -qm "Fuel prices"
+          git push -f origin prices
+      - name: Stop GitHub pausing this schedule after 60 quiet days
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/prices.yml/enable"

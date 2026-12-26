@@ -95,12 +95,16 @@ ol{padding-left:22px}ol li{margin:8px 0}a{color:var(--link)}
   <button id="upd">Check for updates</button> <p id="upd-msg" role="status"></p>
 </section>
 <section id="v-prices" hidden>
-  <h2>Load the latest prices</h2>
-  <ol><li>Open the <a href="https://www.gov.uk/guidance/access-the-latest-fuel-prices-and-forecourt-data-via-api-or-email" target="_blank" rel="noopener">GOV.UK Fuel Finder page</a> and download the CSV file.</li><li>Come back here and choose that file.</li></ol>
-  <button class="go" id="pick">Choose the CSV file</button><input type="file" id="file" hidden>
+  <h2>Prices</h2>
+  <p>New prices arrive by themselves each morning. The app picks them up when you open it with a signal.</p>
+  <button class="go" id="get">Check for newer prices</button><p id="get-msg" role="status"></p>
   <div id="data"></div>
-  <p class="dim small">The file is updated twice a day. It stays on this phone and works with no signal. When you search with a signal, your start and end points go to postcodes.io (place lookup) and the OpenStreetMap OSRM server (drive times).</p>
-  <p class="dim small">Prices: UK Government Fuel Finder, Open Government Licence. Routes &copy; OpenStreetMap contributors.</p>
+  <details><summary>Load the government file yourself</summary>
+  <p>It is updated twice a day, so it can be fresher than the automatic prices. Useful before a long trip.</p>
+  <ol><li>Open the <a href="https://www.gov.uk/guidance/access-the-latest-fuel-prices-and-forecourt-data-via-api-or-email" target="_blank" rel="noopener">GOV.UK Fuel Finder page</a> and download the CSV file.</li><li>Come back here and choose that file.</li></ol>
+  <button id="pick">Choose the CSV file</button><input type="file" id="file" hidden></details>
+  <p class="dim small">Prices are stored on this phone and work with no signal. They are a guide, so check at the pump. When you search with a signal, your start and end points go to postcodes.io (place lookup) and the OpenStreetMap OSRM server (drive times).</p>
+  <p class="dim small">Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>. Data via <a href="https://fuelpricetoday.co.uk/data" target="_blank" rel="noopener">fuelpricetoday.co.uk</a>, from the UK Government Fuel Finder. Routes &copy; OpenStreetMap contributors.</p>
 </section>
 <div id="msg" role="status"></div><section id="out"></section>
 </main>
