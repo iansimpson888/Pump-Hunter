@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pump Hunter</title>
+<meta name="description" content="Finds cheap diesel and shows whether the detour is worth it.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b4ea2">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:Overpass;src:url(overpass.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f7,#0e1217);--card:light-dark(#fff,#1a2028);--ink:light-dark(#14181d,#eef1f4);--dim:light-dark(#56606b,#a3adb8);--line:light-dark(#d5dbe1,#323b46);--blue:#0b4ea2;--link:light-dark(#0b4ea2,#8ebcff);--bad:light-dark(#b3261e,#ff9d94);--warn:light-dark(#fff0c2,#463a14)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Overpass,system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header,.wrap{max-width:640px;margin:auto;padding:16px}
+.top{background:var(--blue);color:#fff;padding-top:env(safe-area-inset-top)}
+h1{font-size:28px;line-height:1.1;margin:0;font-weight:800}h2{font-size:20px;margin:28px 0 4px;font-weight:800}h2+p{margin-top:0}
+p{margin:8px 0}.dim{color:var(--dim)}.small{font-size:15px}
+.top .age{margin:4px 0 0;font-size:15px}
+label{display:block;font-weight:700;font-size:15px;margin:12px 0 4px}
+input,select,button,.btn{font:inherit;min-height:48px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px;width:100%}
+input[type=checkbox]{width:24px;min-height:24px;flex:none;margin:0}
+button,.btn{cursor:pointer;width:auto;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.6}
+.go{background:var(--blue);color:#fff;border-color:var(--blue);width:100%;margin-top:16px;font-size:18px}
+:focus-visible{outline:3px solid #ffb000;outline-offset:2px}
+.row{display:flex;gap:8px}.row>*{flex:1}.row>button{flex:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chips button{min-height:44px;font-size:15px;padding:6px 14px}
+.chips button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tabs{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{flex:1;max-width:160px;border:0;border-radius:0;background:none;min-height:60px;color:var(--dim)}
+.tabs button[aria-current=page]{color:var(--link);box-shadow:inset 0 4px var(--link)}
+.note{background:var(--warn);padding:12px;border-radius:8px;margin:12px 0}
+.st{background:var(--card);border-radius:10px;margin:10px 0;display:grid;grid-template-columns:88px 1fr;overflow:hidden;border:1px solid var(--line)}
+.sign{background:#101317;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px;text-align:center}
+.sign b{font-size:27px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}.sign span{font-size:13px;margin-top:5px}
+.body{padding:12px}.body h3{margin:0;font-size:17px;line-height:1.25}
+.net{font-size:19px;font-weight:800;margin:6px 0 2px}.bad{color:var(--bad)}
+.body p{margin:3px 0}
+.st.shut .sign,.st.shut .body>:not(.shutline):not(details){opacity:.5}
+.shutline{font-weight:700;color:var(--bad)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.acts>*{font-size:15px;min-height:44px;padding:6px 12px}
+summary{cursor:pointer;padding:10px 0 4px;color:var(--link);font-weight:700;font-size:15px}
+.best{border:3px solid var(--blue)}
+.list{padding:0;margin:8px 0;list-style:none}.list li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}
+ol{padding-left:22px}ol li{margin:8px 0}a{color:var(--link)}
+.check{display:flex;align-items:center;gap:12px;min-height:48px}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="top"><header><h1>Pump Hunter</h1><p class="age" id="age"></p></header></div>
+<main class="wrap">
+<section id="v-near">
+  <div class="chips" id="near-places"></div>
+  <label for="near-q">Or search from a town or postcode</label>
+  <input id="near-q" autocomplete="off" enterkeyhint="search"><div class="chips" id="near-q-pick"></div>
+  <div class="two"><div><label for="near-r">How far to look</label><select id="near-r"><option value="3">3 miles<option value="5">5 miles<option value="10" selected>10 miles<option value="20">20 miles<option value="35">35 miles</select></div>
+  <div><label for="near-when">Leaving</label><select id="near-when"></select></div></div>
+  <button class="go" id="near-go">Find diesel</button>
+</section>
+<section id="v-route" hidden>
+  <div class="chips" id="routes"></div>
+  <label for="r-a">From</label><div class="row"><input id="r-a" autocomplete="off"><button id="r-gps">Use GPS</button></div><div class="chips" id="r-a-pick"></div>
+  <label for="r-b">To</label><input id="r-b" autocomplete="off"><div class="chips" id="r-b-pick"></div>
+  <div class="two"><div><label for="r-w">Look this far off route</label><select id="r-w"><option value="1">1 mile<option value="3" selected>3 miles<option value="5">5 miles<option value="10">10 miles</select></div>
+  <div><label for="r-when">Leaving</label><select id="r-when"></select></div></div>
+  <label for="r-max">I need to fill up within</label><select id="r-max"><option value="0">Anywhere on the route<option value="25">The first 25 miles<option value="50">The first 50 miles<option value="100">The first 100 miles<option value="200">The first 200 miles</select>
+  <button class="go" id="r-go">Find diesel on the way</button>
+</section>
+<section id="v-van" hidden>
+  <h2>Your van</h2>
+  <div class="two"><div><label for="mpg">Miles per gallon</label><input id="mpg" type="number" inputmode="decimal" min="10" max="100" step="0.1"></div>
+  <div><label for="litres">Litres you put in</label><input id="litres" type="number" inputmode="decimal" min="5" max="150"></div></div>
+  <p class="dim small">Trip computers often read a little high. For a true figure, fill to the click, drive, fill again, then divide miles by litres and multiply by 4.546.</p>
+  <label for="pace">Your pace</label><select id="pace"><option value="1">Same as a typical car<option value="1.1">A bit steadier (adds 10%)<option value="1.2">Relaxed (adds 20%)</select>
+  <label class="check"><input type="checkbox" id="costco"> I have a Costco membership</label>
+  <h2>Saved places</h2><ul class="list" id="place-list"></ul>
+  <h2>Saved routes</h2><ul class="list" id="route-list"></ul>
+</section>
+<section id="v-prices" hidden>
+  <h2>Load the latest prices</h2>
+  <ol><li>Open the <a href="https://www.gov.uk/guidance/access-the-latest-fuel-prices-and-forecourt-data-via-api-or-email" target="_blank" rel="noopener">GOV.UK Fuel Finder page</a> and download the CSV file.</li><li>Come back here and choose that file.</li></ol>
+  <button class="go" id="pick">Choose the CSV file</button><input type="file" id="file" hidden>
+  <div id="data"></div>
+  <p class="dim small">The file is updated twice a day. It stays on this phone and works with no signal. When you search with a signal, your start and end points go to postcodes.io (place lookup) and the OpenStreetMap OSRM server (drive times).</p>
+  <p class="dim small">Prices: UK Government Fuel Finder, Open Government Licence. Routes &copy; OpenStreetMap contributors.</p>
+</section>
+<div id="msg" role="status"></div><section id="out"></section>
+</main>
+<nav class="tabs"><button data-t="near">Near</button><button data-t="route">Route</button><button data-t="van">Van</button><button data-t="prices">Prices</button></nav>
+<script src="core.js"></script><script src="app.js"></script>
+</body></html>
